@@ -12,6 +12,10 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
     <meta name="description" content="Watch thousands of free, official live TV channels from every country. Bollywood, Hollywood, Bangladesh and more, right in your browser." />
     <meta name="theme-color" content="#1A1740" />
     <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
+    <link rel="manifest" href={`${base}manifest.webmanifest`} />
+    <link rel="apple-touch-icon" href={`${base}apple-touch-icon.png`} />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Unbounded:wght@500;700&display=swap" rel="stylesheet" />
@@ -19,6 +23,11 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
   </head>
   <body>
     <App client:load base={base} />
+    <script is:inline define:vars={{ base }}>
+      if ('serviceWorker' in navigator && location.hostname !== 'localhost') {
+        addEventListener('load', () => navigator.serviceWorker.register(base + 'sw.js'));
+      }
+    </script>
     <noscript><p class="noscript">Torongo needs JavaScript to play live TV.</p></noscript>
   </body>
 </html>
