@@ -22,27 +22,37 @@ async function lookup(handle) {
   const live = await page(`https://www.youtube.com/@${handle}/live`);
   const isLive = live.includes('"isLiveNow":true');
   const videoId = isLive ? /<link rel="canonical" href="https:\/\/www\.youtube\.com\/watch\?v=([\w-]{11})"/.exec(live)?.[1] : undefined;
-  return { channelId, logo: logo.startsWith('https:') ? logo : '', videoId: videoId ?? null, checked: Date.now() };
+  const hint = isLive ? '' : `${live.length}b, canonical ${/<link rel="canonical" href="([^"]+)"/.exec(live)?.[1] ?? 'none'}`;
+  return { channelId, logo: logo.startsWith('https:') ? logo : '', videoId: videoId ?? null, checked: Date.now(), hint };
 }
 
-/** Returns [{ ...entry, channelId, logo, videoId }] for accounts that are live (or were in the last 2 days). */
+/**
+ * Returns [{ ...entry, channelId, logo, videoId, live }] for every account whose channel id is known.
+ * The page embeds YouTube's live player by channel id, which needs no video id and shows YouTube's own
+ * "offline" notice when nothing is on. Live detection only orders the list: from datacenter IPs YouTube
+ * often serves the /live page without the live marker, so a missing marker can't prove a channel is off.
+ */
 export async function youtubeChannels(entries) {
   let cache = {};
   try { cache = JSON.parse(await readFile(CACHE, 'utf8')); } catch { /* first run */ }
   const out = [];
-  const stats = { live: 0, offline: 0, cached: 0, failed: 0 };
+  const stats = { live: 0, unconfirmed: 0, cached: 0, failed: 0 };
+  let hinted = false;
   await Promise.all(entries.map(async (e) => {
     try {
       const r = await lookup(e.handle);
       cache[e.handle] = { ...cache[e.handle], ...r, ...(r.videoId ? { lastLive: Date.now() } : {}) };
-      if (r.videoId) { stats.live++; out.push({ ...e, ...r }); } else stats.offline++;
+      if (r.videoId) stats.live++;
+      else { stats.unconfirmed++; if (!hinted) { hinted = true; console.log(`  YouTube @${e.handle} /live: ${r.hint}`); } }
+      out.push({ ...e, ...r, live: !!r.videoId });
     } catch {
       const c = cache[e.handle];
-      if (c?.lastLive && Date.now() - c.lastLive < 2 * 86400e3) { stats.cached++; out.push({ ...e, ...c }); } else stats.failed++;
+      if (c?.channelId) { stats.cached++; out.push({ ...e, ...c, live: false }); } else stats.failed++;
     }
   }));
   await mkdir(new URL('./', CACHE), { recursive: true });
   await writeFile(CACHE, JSON.stringify(cache));
-  out.sort((a, b) => entries.indexOf(entries.find((x) => x.handle === a.handle)) - entries.indexOf(entries.find((x) => x.handle === b.handle)));
+  const order = (x) => entries.findIndex((y) => y.handle === x.handle);
+  out.sort((a, b) => (b.live - a.live) || (order(a) - order(b)));
   return { channels: out, stats };
 }

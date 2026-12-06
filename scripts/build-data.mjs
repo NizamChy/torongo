@@ -160,10 +160,10 @@ for (const y of yt.channels) {
   const key = norm(y.name);
   const same = list.find((c) => c.country === y.country && [c.name, ...c.altNames].some((n) => norm(n) === key));
   const url = `yt:${y.channelId}`; // the channel's live embed follows it when a stream restarts with a new video id
-  if (same) { same.urls.push(url); same.ytLive = true; continue; }
+  if (same) { same.urls.push(url); same.ytLive = true; same.ytOn = y.live; continue; }
   list.push({
     id: `YT.${y.handle}`, name: y.name, altNames: [], website: '', country: y.country,
-    cats: y.cats.filter((k) => catIndex.has(k)), langs: [], logo: y.logo, urls: [url], quality: '', flags: 4, ytLive: true,
+    cats: y.cats.filter((k) => catIndex.has(k)), langs: [], logo: y.logo, urls: [url], quality: '', flags: 4, ytLive: true, ytOn: y.live,
   });
 }
 
@@ -174,7 +174,7 @@ list.forEach((c, i) => (c.num = i + 1));
 const pop = await popularity(list);
 console.log(`Popularity: scores for ${pop.size} channels`);
 for (const c of list) c.pop = pop.get(c.id) ?? 0;
-const rank = (c) => c.pop * 10 + (c.ytLive ? 25 : 0) + (c.logo ? 3 : 0) + Math.min(qualityRank(c.quality), 1080) / 540
+const rank = (c) => c.pop * 10 + (c.ytOn ? 25 : 0) + (c.ytLive ? 5 : 0) + (c.logo ? 3 : 0) + Math.min(qualityRank(c.quality), 1080) / 540
   - (c.flags & 1 ? 8 : 0) - (c.flags & 2 ? 4 : 0);
 list.sort((a, b) => rank(b) - rank(a) || a.num - b.num);
 
@@ -189,7 +189,7 @@ const tuple = (c) => [c.num, c.id, c.name, c.country, c.cats.map((k) => catIndex
 const has = (c, ks) => c.cats.some((k) => ks.includes(k));
 const score = (c, preferred) =>
   (has(c, preferred) ? 1000 : 0) + (c.logo ? 200 : 0) + qualityRank(c.quality) / 10 - (c.flags & 1 ? 300 : 0) - (c.flags & 2 ? 100 : 0)
-  + c.pop * 15 + (c.ytLive ? 150 : 0);
+  + c.pop * 15 + (c.ytOn ? 150 : c.ytLive ? 60 : 0);
 function row(id, title, subtitle, filter, preferred, limit, bonus = () => 0) {
   const s = (c) => score(c, preferred) + bonus(c);
   const picked = list.filter(filter).sort((a, b) => s(b) - s(a)).slice(0, limit);
