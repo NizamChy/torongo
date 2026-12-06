@@ -5,10 +5,21 @@ live channels — Bollywood, Hollywood and Bangladesh first — and plays them s
 
 **Live:** https://nizamchy.github.io/torongo/
 
+## What it does
+
+- **Live channels** from about 170 countries, most popular first
+- **Bangla news, live:** Bangladesh and West Bengal news channels from their official YouTube streams
+- **TV guide:** what's on now and next, for channels that publish a schedule
+- **World map:** pick a country to see its channels
+- **Favorites and recently watched**, saved in the browser (no account)
+- **Mini player**, hover preview, picture-in-picture, installable as an app
+
 ## How it stays light
 
-Video never passes through this site. The page is static HTML plus two JSON files; the browser plays each
-channel's HLS stream directly from the broadcaster. Hosting costs nothing and scales with no servers.
+Video never passes through this site. The page is static HTML plus JSON files; the browser plays each
+channel's HLS stream directly from the broadcaster, or YouTube's own player for YouTube channels.
+A first visit loads only a small summary file. The full channel list, the map and the guide load when
+someone needs them. Hosting costs nothing and scales with no servers.
 
 ## Channel data
 
@@ -18,6 +29,13 @@ streams a browser on an https page can play:
 - https only, no streams that need custom headers
 - no paid or subscription networks (`scripts/exclude.json`), no NSFW, no closed channels
 - every playlist is fetched once a day: it must load, be HLS, stay on https and allow cross-origin playback
+
+It also adds:
+
+- official YouTube live channels listed in `scripts/youtube.json`, kept only while they are live
+- a popularity score from Wikidata (how many Wikipedia languages cover the channel), used for ordering
+- a TV guide from the free XMLTV files at [epgshare01](https://epgshare01.online), split into small files
+- world map shapes from [world-atlas](https://github.com/topojson/world-atlas), projected at build time
 
 GitHub Actions re-checks every stream daily and redeploys to GitHub Pages.
 
@@ -29,6 +47,7 @@ GitHub Actions re-checks every stream daily and redeploys to GitHub Pages.
 | 0–9 | type a channel number to jump to it |
 | M | mute / unmute |
 | F | full screen |
+| P | picture-in-picture |
 
 ## Develop
 
@@ -38,6 +57,10 @@ npm run data        # fetch + health-check every stream (~10 min)
 npm run data:quick  # rebuild from the last check results
 npm run dev
 ```
+
+## Credit
+
+Designed and built by [Nizam Chowdhury](https://nizam-chy.web.app).
 
 ## Removal requests
 
