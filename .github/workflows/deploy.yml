@@ -27,12 +27,15 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Restore last stream check
+      - name: Restore last stream check, YouTube and Wikidata results
         uses: actions/cache@v4
         with:
-          path: node_modules/.cache/torongo-status.json
-          key: stream-status-${{ github.run_id }}
-          restore-keys: stream-status-
+          path: |
+            node_modules/.cache/torongo-status.json
+            node_modules/.cache/torongo-youtube.json
+            node_modules/.cache/torongo-wikidata.json
+          key: data-cache-${{ github.run_id }}
+          restore-keys: data-cache-
       - name: Build channel data
         run: |
           if [ "$GITHUB_EVENT_NAME" = "push" ] && [ -f node_modules/.cache/torongo-status.json ]; then

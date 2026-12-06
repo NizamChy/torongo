@@ -5,9 +5,17 @@
 //
 // Output tuple per channel (keeps the JSON small):
 //   [num, id, name, country, categoryIndexes[], logo, streams[], quality, flags]
-//   flags: 1 = geo-blocked somewhere, 2 = not on air 24/7
+//   flags: 1 = geo-blocked somewhere, 2 = not on air 24/7, 4 = plays from YouTube, 8 = has a TV guide
+//   streams: HLS playlist URLs, or "yt:<channelId>" for a broadcaster's live stream on YouTube
+//
+// Also writes: public/data/map.json (world map) and public/data/guide/<shard>.json (what's on now and next).
+// The full list is ordered most popular first; channel numbers stay in country, then name, order.
 
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import { youtubeChannels } from './lib/youtube.mjs';
+import { popularity } from './lib/popularity.mjs';
+import { buildGuide, norm, shardOf, SHARDS } from './lib/epg.mjs';
+import { buildMap } from './lib/map.mjs';
 
 const API = 'https://iptv-org.github.io/api';
 const OUT = new URL('../public/data/', import.meta.url);
@@ -132,6 +140,8 @@ for (const [id, ss] of candidates) {
   list.push({
     id,
     name: c.name,
+    altNames: c.alt_names ?? [],
+    website: c.website ?? '',
     country: c.country,
     cats: c.categories.filter((k) => catIndex.has(k)),
     langs: mainFeed.get(id)?.languages ?? [],
@@ -141,17 +151,48 @@ for (const [id, ss] of candidates) {
     flags,
   });
 }
+
+// 3b. Official live streams on YouTube: a fallback for channels we already have, or a channel of their own.
+const ytEntries = JSON.parse(await readFile(new URL('./youtube.json', import.meta.url), 'utf8')).channels;
+const yt = await youtubeChannels(ytEntries);
+console.log('YouTube:', yt.stats);
+for (const y of yt.channels) {
+  const key = norm(y.name);
+  const same = list.find((c) => c.country === y.country && [c.name, ...c.altNames].some((n) => norm(n) === key));
+  const url = `yt:${y.channelId}`; // the channel's live embed follows it when a stream restarts with a new video id
+  if (same) { same.urls.push(url); same.ytLive = true; continue; }
+  list.push({
+    id: `YT.${y.handle}`, name: y.name, altNames: [], website: '', country: y.country,
+    cats: y.cats.filter((k) => catIndex.has(k)), langs: [], logo: y.logo, urls: [url], quality: '', flags: 4, ytLive: true,
+  });
+}
+
 list.sort((a, b) => a.country.localeCompare(b.country) || a.name.localeCompare(b.name));
 list.forEach((c, i) => (c.num = i + 1));
+
+// 3c. Popularity, to put the channels people know first.
+const pop = await popularity(list);
+console.log(`Popularity: scores for ${pop.size} channels`);
+for (const c of list) c.pop = pop.get(c.id) ?? 0;
+const rank = (c) => c.pop * 10 + (c.ytLive ? 25 : 0) + (c.logo ? 3 : 0) + Math.min(qualityRank(c.quality), 1080) / 540
+  - (c.flags & 1 ? 8 : 0) - (c.flags & 2 ? 4 : 0);
+list.sort((a, b) => rank(b) - rank(a) || a.num - b.num);
+
+// 3d. TV guide.
+const guide = await buildGuide(list);
+console.log(`Guide: ${guide.count} channels`, guide.stats);
+for (const c of list) if (guide.shards[shardOf(c.id)][c.id]) c.flags |= 8;
 
 const tuple = (c) => [c.num, c.id, c.name, c.country, c.cats.map((k) => catIndex.get(k)), c.logo, c.urls, c.quality, c.flags];
 
 // 4. Featured rows: Bollywood, then Hollywood, then Bangladesh.
 const has = (c, ks) => c.cats.some((k) => ks.includes(k));
 const score = (c, preferred) =>
-  (has(c, preferred) ? 1000 : 0) + (c.logo ? 200 : 0) + qualityRank(c.quality) / 10 - (c.flags & 1 ? 300 : 0) - (c.flags & 2 ? 100 : 0);
-function row(id, title, subtitle, filter, preferred, limit) {
-  const picked = list.filter(filter).sort((a, b) => score(b, preferred) - score(a, preferred)).slice(0, limit);
+  (has(c, preferred) ? 1000 : 0) + (c.logo ? 200 : 0) + qualityRank(c.quality) / 10 - (c.flags & 1 ? 300 : 0) - (c.flags & 2 ? 100 : 0)
+  + c.pop * 15 + (c.ytLive ? 150 : 0);
+function row(id, title, subtitle, filter, preferred, limit, bonus = () => 0) {
+  const s = (c) => score(c, preferred) + bonus(c);
+  const picked = list.filter(filter).sort((a, b) => s(b) - s(a)).slice(0, limit);
   return { id, title, subtitle, channels: picked.map(tuple) };
 }
 const ENT = ['entertainment', 'movies', 'music', 'comedy', 'series', 'family'];
@@ -160,8 +201,10 @@ const featured = [
     (c) => c.country === 'IN' && c.langs.includes('hin') && has(c, ENT), ['movies', 'entertainment'], 40),
   row('hollywood', 'Hollywood', 'American movies and series',
     (c) => c.country === 'US' && c.langs.includes('eng') && has(c, ['movies', 'series', 'entertainment', 'classic']), ['movies'], 40),
-  row('bangladesh', 'Bangladesh', 'Bangla entertainment, music and news',
-    (c) => c.country === 'BD', ['entertainment', 'music', 'general'], 40),
+  row('bangladesh', 'Bangladesh', 'Bangla entertainment, music and more',
+    (c) => c.country === 'BD' && !(c.ytLive && has(c, ['news'])), ['entertainment', 'music', 'general'], 40),
+  row('bangla-news', 'Bangla news, live', 'Bangladesh and West Bengal news channels, around the clock',
+    (c) => has(c, ['news']) && (c.country === 'BD' || (c.ytLive && /bangla/i.test(c.name))), ['news'], 30, (c) => (c.country === 'BD' ? 500 : 0)),
 ];
 
 // 5. Write.
@@ -190,9 +233,13 @@ const meta = {
     .sort((a, b) => a.name.localeCompare(b.name)),
   featured,
   tz,
+  guideShards: SHARDS,
 };
 
 await mkdir(OUT, { recursive: true });
 await writeFile(new URL('meta.json', OUT), JSON.stringify(meta));
 await writeFile(new URL('channels.json', OUT), JSON.stringify(list.map(tuple)));
+await writeFile(new URL('map.json', OUT), JSON.stringify(await buildMap(Object.keys(countryCount))));
+await mkdir(new URL('guide/', OUT), { recursive: true });
+await Promise.all(guide.shards.map((sh, i) => writeFile(new URL(`guide/${i}.json`, OUT), JSON.stringify(sh))));
 console.log(`Wrote ${list.length} channels. Featured: ${featured.map((r) => `${r.title} ${r.channels.length}`).join(', ')}`);

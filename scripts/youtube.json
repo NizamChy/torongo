@@ -1,0 +1,27 @@
+{
+  "_note": "Official broadcaster channels that stream live on YouTube around the clock. Only channels live at build time are listed on the site.",
+  "channels": [
+    { "handle": "somoynews360", "name": "Somoy TV", "country": "BD", "cats": ["news"] },
+    { "handle": "JamunaTVbd", "name": "Jamuna TV", "country": "BD", "cats": ["news"] },
+    { "handle": "channel24digital", "name": "Channel 24", "country": "BD", "cats": ["news"] },
+    { "handle": "EkhonTV", "name": "Ekhon TV", "country": "BD", "cats": ["news"] },
+    { "handle": "independenttelevision", "name": "Independent Television", "country": "BD", "cats": ["news"] },
+    { "handle": "ATNNewsLtd", "name": "ATN News", "country": "BD", "cats": ["news"] },
+    { "handle": "DBCNEWSBANGLADESH", "name": "DBC News", "country": "BD", "cats": ["news"] },
+    { "handle": "ntvnews", "name": "NTV News", "country": "BD", "cats": ["news"] },
+    { "handle": "RtvNews", "name": "RTV News", "country": "BD", "cats": ["news"] },
+    { "handle": "banglavisionnews", "name": "Banglavision News", "country": "BD", "cats": ["news"] },
+    { "handle": "News18Bangla", "name": "News18 Bangla", "country": "IN", "cats": ["news"] },
+    { "handle": "republicbangla", "name": "Republic Bangla", "country": "IN", "cats": ["news"] },
+    { "handle": "aajtak", "name": "Aaj Tak", "country": "IN", "cats": ["news"] },
+    { "handle": "abpnews", "name": "ABP News", "country": "IN", "cats": ["news"] },
+    { "handle": "IndiaTV", "name": "India TV", "country": "IN", "cats": ["news"] },
+    { "handle": "ndtvindia", "name": "NDTV India", "country": "IN", "cats": ["news"] },
+    { "handle": "aljazeeraenglish", "name": "Al Jazeera English", "country": "QA", "cats": ["news"] },
+    { "handle": "dwnews", "name": "DW News", "country": "DE", "cats": ["news"] },
+    { "handle": "France24_en", "name": "France 24 English", "country": "FR", "cats": ["news"] },
+    { "handle": "SkyNews", "name": "Sky News", "country": "UK", "cats": ["news"] },
+    { "handle": "ABCNews", "name": "ABC News Live", "country": "US", "cats": ["news"] },
+    { "handle": "NBCNews", "name": "NBC News NOW", "country": "US", "cats": ["news"] }
+  ]
+}
