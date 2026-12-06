@@ -1,11 +1,16 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'preact/hooks';
-import { decode, pad, refresh, store, type Channel, type Lineup, type Meta, type Tuple } from '../lib/channels';
+import {
+  decode, isYouTube, nowNext, pad, refresh, shardOf, store,
+  type Channel, type GuideShard, type Lineup, type Meta, type Programme, type Tuple, type WorldMap,
+} from '../lib/channels';
 import { usePlayer, startPreview } from '../lib/player';
 
 const PAGE = 60;
 const BROWSE_CATS = ['entertainment', 'movies', 'music', 'kids', 'news', 'sports', 'documentary', 'comedy', 'series', 'animation', 'religious', 'cooking', 'travel', 'classic'];
 const canHover = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const PORTFOLIO = 'https://nizam-chy.web.app';
+const hm = (minute: number) => new Date(minute * 60000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 // ---------- tiles ----------
 function Logo({ ch }: { ch: Channel }) {
@@ -34,7 +39,7 @@ function Tile({ ch, flag, active, previewing, onPick, onHover }: TileProps) {
       onMouseEnter={() => onHover(ch.id)} onMouseLeave={() => onHover(null)}>
       <span class="plate">
         <Logo ch={ch} />
-        {previewing && !active && <Preview ch={ch} />}
+        {previewing && !active && !isYouTube(ch.urls[0]) && <Preview ch={ch} />}
       </span>
       <span class="tile-name">{ch.name}</span>
       <span class="tile-meta">
@@ -42,8 +47,66 @@ function Tile({ ch, flag, active, previewing, onPick, onHover }: TileProps) {
         <span title={ch.country}>{flag}</span>
         {ch.quality && <span>{ch.quality}</span>}
         {ch.geo && <span class="tag" title="May only play in its home country">Region locked</span>}
+        {ch.yt && <span class="tag yt-tag" title="Plays from the broadcaster's official YouTube channel">YouTube</span>}
       </span>
     </button>
+  );
+}
+
+// ---------- world map ----------
+interface MapProps { base: string; countries: Meta['countries']; selected: string; onPick: (code: string) => void }
+/** Countries shaded by how many channels they have. Loads its ~35 KB of shapes only when scrolled near. */
+function WorldMapView({ base, countries, selected, onPick }: MapProps) {
+  const ref = useRef<HTMLElement>(null);
+  const [map, setMap] = useState<WorldMap | null>(null);
+  const [hover, setHover] = useState<string | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return;
+      io.disconnect();
+      fetch(`${base}data/map.json`).then((r) => r.json()).then(setMap).catch(() => {});
+    }, { rootMargin: '300px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  const byCode = useMemo(() => Object.fromEntries(countries.map((c) => [c.code, c])), [countries]);
+  const max = useMemo(() => Math.max(1, ...countries.map((c) => c.count)), [countries]);
+  const level = (n: number) => 0.22 + 0.78 * Math.log(n + 1) / Math.log(max + 1);
+  const codeAt = (e: Event) => {
+    const code = (e.target as Element).getAttribute?.('data-c');
+    return code && byCode[code] ? code : null;
+  };
+  const info = byCode[hover ?? selected];
+  return (
+    <section class="row world" ref={ref} aria-labelledby="h-world">
+      <div class="row-head">
+        <h2 id="h-world">Around the world</h2>
+        <p>Pick a country to see its channels. Brighter means more channels.</p>
+      </div>
+      <div class="map-box">
+        {map ? (
+          <svg viewBox={`0 0 ${map.w} ${map.h}`} role="img"
+            aria-label="World map of live channels. The country list under Every channel offers the same choice."
+            onClick={(e) => { const c = codeAt(e); if (c) onPick(c); }}
+            onMouseOver={(e) => setHover(codeAt(e))} onMouseLeave={() => setHover(null)}>
+            {Object.entries(map.paths).map(([code, d]) => {
+              const c = byCode[code];
+              return <path key={code} d={d} data-c={code} class={`land${c ? ' has' : ''}${code === selected ? ' is-on' : ''}`}
+                style={c ? { '--lv': level(c.count) } : undefined} />;
+            })}
+            {Object.entries(map.dots).map(([code, [x, y]]) => (
+              <circle key={code} cx={x} cy={y} r={3.2} data-c={code} class={`land has dot${code === selected ? ' is-on' : ''}`}
+                style={{ '--lv': level(byCode[code]?.count ?? 1) }} />
+            ))}
+          </svg>
+        ) : <div class="map-wait">Loading the map…</div>}
+        <p class="map-info" aria-live="polite">
+          {info ? <><strong>{info.name}</strong> {info.count.toLocaleString()} {info.count === 1 ? 'channel' : 'channels'}</> : 'Point at a country'}
+        </p>
+      </div>
+    </section>
   );
 }
 
@@ -69,6 +132,10 @@ export default function App({ base }: { base: string }) {
   const [miniClosed, setMiniClosed] = useState(false);
   const [installEvent, setInstallEvent] = useState<any>(null);
   const [pipOn, setPipOn] = useState(false);
+  const [programmes, setProgrammes] = useState<Programme[] | undefined>();
+  const [clock, setClock] = useState(() => Date.now());
+  const shards = useRef(new Map<number, Promise<GuideShard>>());
+  const ytFrame = useRef<HTMLIFrameElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const slot = useRef<HTMLDivElement>(null);
@@ -132,30 +199,65 @@ export default function App({ base }: { base: string }) {
   const onFail = useCallback(() => {
     if (!userTuned.current && autoTries.current++ < 6) step(1);
   }, [step]);
-  const { state, play } = usePlayer(video, onFail);
+  const { state, play, yt } = usePlayer(video, onFail);
 
   useEffect(() => { if (current) play(current); }, [current]);
   useEffect(() => {
     if (state === 'playing' && current && userTuned.current) setRecent(store.pushRecent(current));
   }, [state, current]);
 
-  // First tune: a shared link (#channel-id), else the top of the Bollywood row.
+  // A shared link (#channel-id) tunes to that channel, on load or when the link changes.
+  const [wanted, setWanted] = useState(() => (typeof location === 'undefined' ? '' : decodeURIComponent(location.hash.slice(1))));
   useEffect(() => {
-    if (!rows.length || current) return;
-    const id = decodeURIComponent(location.hash.slice(1));
-    if (id) {
+    const onHash = () => { userTuned.current = true; setWanted(decodeURIComponent(location.hash.slice(1))); };
+    addEventListener('hashchange', onHash);
+    return () => removeEventListener('hashchange', onHash);
+  }, []);
+  // First tune: the shared link, else the top of the Bollywood row.
+  useEffect(() => {
+    if (!rows.length) return;
+    if (wanted) {
       const known = [...rows.flatMap((r) => r.list.map((c) => [c, r.title, r.list] as const)), ...favorites.map((c) => [c, 'Favorites', favorites] as const)];
-      const hit = known.find(([c]) => c.id === id);
-      if (hit) return tune(hit[0], { label: hit[1], channels: [...hit[2]] });
+      const hit = known.find(([c]) => c.id === wanted);
+      if (hit) { setWanted(''); return tune(hit[0], { label: hit[1], channels: [...hit[2]] }); }
       if (!all) { setWantAll(true); return; }
-      const inAll = all.find((c) => c.id === id);
+      const inAll = all.find((c) => c.id === wanted);
+      setWanted('');
       if (inAll) return tune(inAll, { label: 'All channels', channels: all });
     }
+    if (current) return;
     const first = rows.find((r) => r.list.length);
     if (first) tune(first.list[0], { label: first.title, channels: first.list });
-  }, [rows, all]);
+  }, [rows, all, wanted]);
 
   useEffect(() => { if (video.current) video.current.muted = muted; }, [muted]);
+
+  // YouTube's player: start muted or not as the page is now; later mute changes go through its API.
+  const ytSrc = useMemo(() => {
+    if (!yt) return null;
+    const path = /^UC[\w-]{22}$/.test(yt) ? `live_stream?channel=${yt}&` : `${yt}?`;
+    return `https://www.youtube-nocookie.com/embed/${path}autoplay=1&mute=${muted ? 1 : 0}&playsinline=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+  }, [yt]);
+  useEffect(() => {
+    ytFrame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func: muted ? 'mute' : 'unMute', args: [] }), '*');
+  }, [muted]);
+
+  // TV guide: fetch the one small file that holds this channel's programmes.
+  useEffect(() => {
+    setProgrammes(undefined);
+    const n = meta?.guideShards;
+    if (!current?.guide || !n) return;
+    const i = shardOf(current.id, n);
+    if (!shards.current.has(i)) shards.current.set(i, fetch(`${base}data/guide/${i}.json`).then((r) => r.json()));
+    let live = true;
+    shards.current.get(i)!.then((sh) => live && setProgrammes(sh[current.id])).catch(() => shards.current.delete(i));
+    return () => { live = false; };
+  }, [current, meta]);
+  useEffect(() => {
+    const t = setInterval(() => setClock(Date.now()), 30000);
+    return () => clearInterval(t);
+  }, []);
+  const onNow = nowNext(programmes, clock);
 
   const pick = (ch: Channel, from: Lineup) => {
     userTuned.current = true;
@@ -196,7 +298,7 @@ export default function App({ base }: { base: string }) {
   const canPip = typeof document !== 'undefined' && (document as any).pictureInPictureEnabled;
   const togglePip = async () => {
     const v = video.current;
-    if (!v) return;
+    if (!v || yt) return;
     try {
       if (document.pictureInPictureElement) await document.exitPictureInPicture();
       else await v.requestPictureInPicture();
@@ -265,6 +367,10 @@ export default function App({ base }: { base: string }) {
   const browseLabel = [query.trim() && `“${query.trim()}”`, country && countryName[country], cat && catName[cat]].filter(Boolean).join(', ') || 'All channels';
   const browseLineup: Lineup = { label: browseLabel, channels: filtered };
   const clearFilters = () => { setQuery(''); setCountry(''); setCat(''); };
+  const pickCountry = (code: string) => {
+    setCountry(code); setCat(''); setQuery(''); setWantAll(true);
+    browse.current?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+  };
 
   const tileProps = (ch: Channel, from: Lineup) => ({
     ch, flag: flags[ch.country], active: current?.id === ch.id, previewing: hoverId === ch.id,
@@ -300,8 +406,12 @@ export default function App({ base }: { base: string }) {
 
       <section class="stage-wrap" aria-label="Now playing">
         <div class="slot" ref={slot}>
-          <div class={`stage is-${state}${showMini ? ' is-mini' : ''}`} ref={stage}>
-            <video ref={video} playsInline muted={muted} controls={state === 'playing' && !showMini} />
+          <div class={`stage is-${state}${showMini ? ' is-mini' : ''}${yt ? ' has-yt' : ''}`} ref={stage}>
+            <video ref={video} playsInline muted={muted} controls={state === 'playing' && !showMini && !yt} />
+            {ytSrc && (
+              <iframe ref={ytFrame} class="yt" src={ytSrc} title={`${current?.name ?? 'Channel'} live on YouTube`}
+                allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerpolicy="strict-origin-when-cross-origin" />
+            )}
             <div class="static" aria-hidden="true" key={osd} />
             {current && (
               <div class="osd" key={`o${osd}`} aria-live="polite">
@@ -342,14 +452,34 @@ export default function App({ base }: { base: string }) {
                 {current.cats.length > 0 && <> · {current.cats.map((c) => catName[c]).join(', ')}</>}
                 {current.quality && <> · {current.quality}</>}
                 {lineup && <> · in {lineup.label}</>}
+                {yt && <> · from its official YouTube channel</>}
               </p>
+              {onNow && (
+                <div class="guide">
+                  <p class="guide-now">
+                    <span class="guide-when">Now</span>
+                    <span class="guide-title">{onNow.now[2]}</span>
+                    <span class="guide-time">until {hm(onNow.now[1])}</span>
+                  </p>
+                  <div class="guide-bar" aria-hidden="true">
+                    <span style={{ width: `${Math.min(100, ((clock / 60000 - onNow.now[0]) / (onNow.now[1] - onNow.now[0])) * 100)}%` }} />
+                  </div>
+                  {onNow.next && (
+                    <p class="guide-next">
+                      <span class="guide-when">Next</span>
+                      <span class="guide-title">{onNow.next[2]}</span>
+                      <span class="guide-time">at {hm(onNow.next[0])}</span>
+                    </p>
+                  )}
+                </div>
+              )}
               <div class="zap">
                 <button class="btn ghost" onClick={() => { userTuned.current = true; step(-1); }} aria-label="Previous channel">▲ Prev</button>
                 <button class="btn ghost" onClick={() => { userTuned.current = true; step(1); }} aria-label="Next channel">▼ Next</button>
                 <button class={`btn ghost fav${isFav ? ' is-on' : ''}`} onClick={toggleFav} aria-pressed={isFav}>
                   {isFav ? '★ Saved' : '☆ Save'}
                 </button>
-                {canPip && <button class="btn ghost" onClick={togglePip} aria-pressed={pipOn} disabled={state !== 'playing'}>Pop out</button>}
+                {canPip && <button class="btn ghost" onClick={togglePip} aria-pressed={pipOn} disabled={state !== 'playing' || !!yt}>Pop out</button>}
                 <span class="hint">↑ ↓ zap · type a number to jump · M mute · F full screen · P pop out</span>
               </div>
             </>
@@ -383,6 +513,8 @@ export default function App({ base }: { base: string }) {
           </div>
         </section>
       ))}
+
+      {meta && <WorldMapView base={base} countries={meta.countries} selected={country} onPick={pickCountry} />}
 
       <section class="browse" id="browse" ref={browse} aria-labelledby="h-browse">
         <div class="row-head">
@@ -426,8 +558,18 @@ export default function App({ base }: { base: string }) {
       </section>
 
       <footer class="foot">
-        <p>Torongo plays free, publicly available streams straight from each broadcaster. Nothing is hosted here. Channel data comes from the open <a href="https://github.com/iptv-org/iptv" rel="noopener">iptv-org</a> project and is checked every day.</p>
-        <p>A broadcaster who wants a link removed can <a href="https://github.com/NizamChy/torongo/issues/new" rel="noopener">open an issue</a>. {meta && <>List updated {new Date(meta.updated).toLocaleDateString()}.</>}</p>
+        <a class="credit" href={PORTFOLIO} rel="noopener" target="_blank">
+          <svg class="credit-wave" viewBox="0 0 240 24" aria-hidden="true" preserveAspectRatio="none">
+            <path d="M0 12c10 0 10-8 20-8s10 16 20 16 10-16 20-16 10 16 20 16 10-16 20-16 10 16 20 16 10-16 20-16 10 16 20 16 10-16 20-16 10 16 20 16 10-16 20-16 10 8 20 8" />
+          </svg>
+          <span class="credit-by">Designed and built by</span>
+          <span class="credit-name">Nizam Chowdhury</span>
+          <span class="credit-cta">See more of my work at nizam-chy.web.app</span>
+        </a>
+        <div class="foot-notes">
+          <p>Torongo plays free, publicly available streams straight from each broadcaster, and official live channels on YouTube. Nothing is hosted here. Channel data comes from the open <a href="https://github.com/iptv-org/iptv" rel="noopener">iptv-org</a> project, TV guide data from <a href="https://epgshare01.online" rel="noopener">epgshare01</a>, and both are refreshed every day.</p>
+          <p>A broadcaster who wants a link removed can <a href="https://github.com/NizamChy/torongo/issues/new" rel="noopener">open an issue</a>. Source code on <a href="https://github.com/NizamChy/torongo" rel="noopener">GitHub</a>. {meta && <>List updated {new Date(meta.updated).toLocaleDateString()}.</>}</p>
+        </div>
       </footer>
     </>
   );

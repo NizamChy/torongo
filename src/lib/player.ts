@@ -6,11 +6,15 @@ export type PlayState = 'idle' | 'tuning' | 'playing' | 'failed';
 
 const nativeHls = (v: HTMLVideoElement) => v.canPlayType('application/vnd.apple.mpegurl') !== '' && !(window as any).MediaSource;
 
-/** Plays a channel, trying each of its stream links in turn and taking the best quality each offers. */
+/**
+ * Plays a channel, trying each of its stream links in turn and taking the best quality each offers.
+ * A "yt:<channelId or videoId>" link is a YouTube live stream: the page shows YouTube's player for it (`yt`).
+ */
 export function usePlayer(video: { current: HTMLVideoElement | null }, onFail: () => void) {
   const hls = useRef<Hls | null>(null);
   const token = useRef(0);
   const [state, setState] = useState<PlayState>('idle');
+  const [yt, setYt] = useState<string | null>(null);
 
   const stop = () => { hls.current?.destroy(); hls.current = null; };
 
@@ -19,8 +23,16 @@ export function usePlayer(video: { current: HTMLVideoElement | null }, onFail: (
     const v = video.current!;
     setState('tuning');
     stop();
+    setYt(null);
     for (const url of ch.urls) {
       if (my !== token.current) return;
+      if (url.startsWith('yt:')) {
+        v.removeAttribute('src');
+        v.load();
+        setYt(url.slice(3));
+        setState('playing');
+        return;
+      }
       const ok = await new Promise<boolean>(async (resolve) => {
         const timer = setTimeout(() => resolve(false), 15000);
         const done = (r: boolean) => { clearTimeout(timer); resolve(r); };
@@ -52,7 +64,7 @@ export function usePlayer(video: { current: HTMLVideoElement | null }, onFail: (
   }, [onFail]);
 
   useEffect(() => stop, []);
-  return { state, play };
+  return { state, play, yt };
 }
 
 /** A small, muted, lowest-quality preview for hover. Returns a cleanup function. */
