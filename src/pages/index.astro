@@ -1,0 +1,24 @@
+---
+import App from '../components/App';
+import '../styles/global.css';
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+---
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Torongo: live TV from around the world</title>
+    <meta name="description" content="Watch thousands of free, official live TV channels from every country. Bollywood, Hollywood, Bangladesh and more, right in your browser." />
+    <meta name="theme-color" content="#1A1740" />
+    <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Unbounded:wght@500;700&display=swap" rel="stylesheet" />
+    <link rel="preload" href={`${base}data/meta.json`} as="fetch" crossorigin />
+  </head>
+  <body>
+    <App client:load base={base} />
+    <noscript><p class="noscript">Torongo needs JavaScript to play live TV.</p></noscript>
+  </body>
+</html>
