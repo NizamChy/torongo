@@ -1,0 +1,56 @@
+name: Build and deploy
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '30 1 * * *' # every day, 07:30 Bangladesh time: re-check every stream
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Restore last stream check
+        uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/torongo-status.json
+          key: stream-status-${{ github.run_id }}
+          restore-keys: stream-status-
+      - name: Build channel data
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ -f node_modules/.cache/torongo-status.json ]; then
+            npm run data:quick
+          else
+            npm run data
+          fi
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
