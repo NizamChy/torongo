@@ -1,92 +1,41 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'preact/hooks';
-import type Hls from 'hls.js/light';
-
-// ---------- data ----------
-type Tuple = [number, string, string, string, number[], string, string[], string, number];
-interface Channel {
-  num: number; id: string; name: string; country: string; cats: string[];
-  logo: string; urls: string[]; quality: string; geo: boolean; part: boolean;
-}
-interface Meta {
-  updated: string; total: number;
-  categories: { id: string; name: string; count: number }[];
-  countries: { code: string; name: string; flag: string; count: number }[];
-  featured: { id: string; title: string; subtitle: string; channels: Tuple[] }[];
-  tz?: Record<string, string>;
-}
-interface Lineup { label: string; channels: Channel[] }
+import { decode, pad, refresh, store, type Channel, type Lineup, type Meta, type Tuple } from '../lib/channels';
+import { usePlayer, startPreview } from '../lib/player';
 
 const PAGE = 60;
 const BROWSE_CATS = ['entertainment', 'movies', 'music', 'kids', 'news', 'sports', 'documentary', 'comedy', 'series', 'animation', 'religious', 'cooking', 'travel', 'classic'];
+const canHover = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-function decode(t: Tuple, catIds: string[]): Channel {
-  const [num, id, name, country, cats, logo, urls, quality, flags] = t;
-  return { num, id, name, country, cats: cats.map((i) => catIds[i]), logo, urls, quality, geo: !!(flags & 1), part: !!(flags & 2) };
-}
-const pad = (n: number) => String(n).padStart(4, '0');
-
-// ---------- player ----------
-type PlayState = 'idle' | 'tuning' | 'playing' | 'failed';
-
-function usePlayer(video: { current: HTMLVideoElement | null }, onFail: () => void) {
-  const hls = useRef<Hls | null>(null);
-  const token = useRef(0);
-  const [state, setState] = useState<PlayState>('idle');
-
-  const stop = () => { hls.current?.destroy(); hls.current = null; };
-
-  const play = useCallback(async (ch: Channel) => {
-    const my = ++token.current;
-    const v = video.current!;
-    setState('tuning');
-    stop();
-    for (const url of ch.urls) {
-      if (my !== token.current) return;
-      const ok = await new Promise<boolean>(async (resolve) => {
-        const timer = setTimeout(() => resolve(false), 15000);
-        const done = (r: boolean) => { clearTimeout(timer); resolve(r); };
-        if (v.canPlayType('application/vnd.apple.mpegurl') && !(window as any).MediaSource) {
-          v.src = url;
-          v.onloadeddata = () => done(true);
-          v.onerror = () => done(false);
-          v.play().catch(() => {});
-          return;
-        }
-        const { default: H } = await import('hls.js/light');
-        if (my !== token.current) return done(false);
-        const h = new H({ maxBufferLength: 20, lowLatencyMode: false, capLevelToPlayerSize: false, startLevel: -1 });
-        hls.current = h;
-        h.on(H.Events.MANIFEST_PARSED, () => {
-          h.nextLevel = h.levels.length - 1; // jump straight to the best quality the stream offers
-          v.play().catch(() => {});
-        });
-        h.on(H.Events.FRAG_BUFFERED, () => done(true));
-        h.on(H.Events.ERROR, (_e, d) => { if (d.fatal) { h.destroy(); if (hls.current === h) hls.current = null; done(false); } });
-        h.loadSource(url);
-        h.attachMedia(v);
-      });
-      if (my !== token.current) return;
-      if (ok) { setState('playing'); return; }
-    }
-    setState('failed');
-    onFail();
-  }, [onFail]);
-
-  useEffect(() => stop, []);
-  return { state, play };
-}
-
-// ---------- UI ----------
+// ---------- tiles ----------
 function Logo({ ch }: { ch: Channel }) {
   const [broken, setBroken] = useState(false);
   if (!ch.logo || broken) return <span class="logo-fallback" aria-hidden="true">{ch.name.slice(0, 2)}</span>;
   return <img src={ch.logo} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onError={() => setBroken(true)} />;
 }
 
-function Tile({ ch, flag, active, onPick }: { ch: Channel; flag: string; active: boolean; onPick: () => void }) {
+/** Live preview inside a tile, started after the pointer rests on it. */
+function Preview({ ch }: { ch: Channel }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    let cleanup: (() => void) | null = null;
+    let gone = false;
+    startPreview(ref.current!, ch.urls[0], () => setOn(true)).then((fn) => (gone ? fn() : (cleanup = fn)));
+    return () => { gone = true; cleanup?.(); };
+  }, [ch.id]);
+  return <video ref={ref} class={`preview${on ? ' is-on' : ''}`} muted playsInline aria-hidden="true" />;
+}
+
+interface TileProps { ch: Channel; flag: string; active: boolean; previewing: boolean; onPick: () => void; onHover: (id: string | null) => void }
+function Tile({ ch, flag, active, previewing, onPick, onHover }: TileProps) {
   return (
-    <button class={`tile${active ? ' is-on' : ''}`} onClick={onPick} aria-current={active ? 'true' : undefined}>
-      <span class="plate"><Logo ch={ch} /></span>
+    <button class={`tile${active ? ' is-on' : ''}`} onClick={onPick} aria-current={active ? 'true' : undefined}
+      onMouseEnter={() => onHover(ch.id)} onMouseLeave={() => onHover(null)}>
+      <span class="plate">
+        <Logo ch={ch} />
+        {previewing && !active && <Preview ch={ch} />}
+      </span>
       <span class="tile-name">{ch.name}</span>
       <span class="tile-meta">
         <span class="num">{pad(ch.num)}</span>
@@ -98,9 +47,11 @@ function Tile({ ch, flag, active, onPick }: { ch: Channel; flag: string; active:
   );
 }
 
+// ---------- app ----------
 export default function App({ base }: { base: string }) {
   const [meta, setMeta] = useState<Meta | null>(null);
   const [all, setAll] = useState<Channel[] | null>(null);
+  const [wantAll, setWantAll] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [current, setCurrent] = useState<Channel | null>(null);
   const [lineup, setLineup] = useState<Lineup | null>(null);
@@ -111,38 +62,67 @@ export default function App({ base }: { base: string }) {
   const [country, setCountry] = useState('');
   const [cat, setCat] = useState('');
   const [shown, setShown] = useState(PAGE);
+  const [favorites, setFavorites] = useState<Channel[]>([]);
+  const [recent, setRecent] = useState<Channel[]>([]);
+  const [hoverId, setHoverId] = useState<string | null>(null);
+  const [mini, setMini] = useState(false);
+  const [miniClosed, setMiniClosed] = useState(false);
+  const [installEvent, setInstallEvent] = useState<any>(null);
+  const [pipOn, setPipOn] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const stage = useRef<HTMLDivElement>(null);
+  const slot = useRef<HTMLDivElement>(null);
+  const browse = useRef<HTMLElement>(null);
   const autoTries = useRef(0);
   const userTuned = useRef(false);
+  const hoverTimer = useRef<number>(0);
 
   const flags = useMemo(() => Object.fromEntries((meta?.countries ?? []).map((c) => [c.code, c.flag])), [meta]);
   const countryName = useMemo(() => Object.fromEntries((meta?.countries ?? []).map((c) => [c.code, c.name])), [meta]);
+  const catName = useMemo(() => Object.fromEntries((meta?.categories ?? []).map((c) => [c.id, c.name])), [meta]);
   const catIds = useMemo(() => (meta?.categories ?? []).map((c) => c.id), [meta]);
   const rows = useMemo(() => meta?.featured.map((r) => ({ ...r, list: r.channels.map((t) => decode(t, catIds)) })) ?? [], [meta, catIds]);
 
-  // Load the small file first (featured rows), then the full lineup in the background.
+  // 1. The small file first: featured rows and the player need only meta.json (~12 KB).
   useEffect(() => {
+    setFavorites(store.favorites());
+    setRecent(store.recent());
     fetch(`${base}data/meta.json`).then((r) => r.json()).then((m: Meta) => {
       const home = m.tz?.[Intl.DateTimeFormat().resolvedOptions().timeZone];
       if (home && m.countries.some((c) => c.code === home)) setCountry(home);
       setMeta(m);
     }).catch(() => setLoadError(true));
   }, []);
+
+  // 2. The full list (~300 KB) only when someone browses, searches or types a channel number.
   useEffect(() => {
-    if (!meta) return;
-    fetch(`${base}data/channels.json`).then((r) => r.json()).then((ts: Tuple[]) => setAll(ts.map((t) => decode(t, catIds)))).catch(() => setLoadError(true));
-  }, [meta]);
+    const el = browse.current;
+    if (!el || wantAll) return;
+    const io = new IntersectionObserver(([e]) => e.isIntersecting && setWantAll(true), { rootMargin: '400px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [meta, wantAll]);
+  useEffect(() => {
+    if (!meta || !wantAll || all) return;
+    fetch(`${base}data/channels.json`).then((r) => r.json()).then((ts: Tuple[]) => {
+      const list = ts.map((t) => decode(t, catIds));
+      const byId = new Map(list.map((c) => [c.id, c]));
+      setFavorites((f) => { const n = refresh(f, byId); store.saveFavorites(n); return n; });
+      setRecent((r) => refresh(r, byId));
+      setAll(list);
+    }).catch(() => setLoadError(true));
+  }, [meta, wantAll]);
 
   const tune = useCallback((ch: Channel, from: Lineup) => {
     setCurrent(ch);
     setLineup(from);
     setOsd((n) => n + 1);
+    setMiniClosed(false);
     history.replaceState(null, '', `#${ch.id}`);
   }, []);
 
   const step = useCallback((dir: 1 | -1) => {
-    if (!current || !lineup) return;
+    if (!current || !lineup?.channels.length) return;
     const list = lineup.channels;
     const i = list.findIndex((c) => c.id === current.id);
     tune(list[(i + dir + list.length) % list.length], lineup);
@@ -155,20 +135,22 @@ export default function App({ base }: { base: string }) {
   const { state, play } = usePlayer(video, onFail);
 
   useEffect(() => { if (current) play(current); }, [current]);
+  useEffect(() => {
+    if (state === 'playing' && current && userTuned.current) setRecent(store.pushRecent(current));
+  }, [state, current]);
 
-  // First tune: a shared link (#channel-id) or the top of the Bollywood row.
+  // First tune: a shared link (#channel-id), else the top of the Bollywood row.
   useEffect(() => {
     if (!rows.length || current) return;
     const id = decodeURIComponent(location.hash.slice(1));
-    for (const r of rows) {
-      const hit = id && r.list.find((c) => c.id === id);
-      if (hit) return tune(hit, { label: r.title, channels: r.list });
+    if (id) {
+      const known = [...rows.flatMap((r) => r.list.map((c) => [c, r.title, r.list] as const)), ...favorites.map((c) => [c, 'Favorites', favorites] as const)];
+      const hit = known.find(([c]) => c.id === id);
+      if (hit) return tune(hit[0], { label: hit[1], channels: [...hit[2]] });
+      if (!all) { setWantAll(true); return; }
+      const inAll = all.find((c) => c.id === id);
+      if (inAll) return tune(inAll, { label: 'All channels', channels: all });
     }
-    if (id && all) {
-      const hit = all.find((c) => c.id === id);
-      if (hit) return tune(hit, { label: 'All channels', channels: all });
-    }
-    if (id && !all) return; // wait for the full list
     const first = rows.find((r) => r.list.length);
     if (first) tune(first.list[0], { label: first.title, channels: first.list });
   }, [rows, all]);
@@ -178,11 +160,73 @@ export default function App({ base }: { base: string }) {
   const pick = (ch: Channel, from: Lineup) => {
     userTuned.current = true;
     setMuted(false);
+    setHoverId(null);
     tune(ch, from);
-    stage.current?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    slot.current?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
   };
 
-  // Remote control: arrows zap, digits jump to a channel number, M mutes, F goes full screen.
+  // Hover preview: rest the pointer on a tile for a moment.
+  const onHover = useCallback((id: string | null) => {
+    clearTimeout(hoverTimer.current);
+    if (!id) { setHoverId(null); return; }
+    if (!canHover()) return;
+    hoverTimer.current = window.setTimeout(() => setHoverId(id), 650);
+  }, []);
+
+  // Favourites
+  const isFav = !!current && favorites.some((c) => c.id === current.id);
+  const toggleFav = () => {
+    if (!current) return;
+    const next = isFav ? favorites.filter((c) => c.id !== current.id) : [current, ...favorites];
+    setFavorites(next);
+    store.saveFavorites(next);
+  };
+
+  // Mini player: keep watching in a corner when the stage scrolls away.
+  useEffect(() => {
+    const el = slot.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setMini(e.intersectionRatio < 0.35), { threshold: [0, 0.35, 1] });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  const showMini = mini && !miniClosed && (state === 'playing' || state === 'tuning');
+
+  // Picture in picture
+  const canPip = typeof document !== 'undefined' && (document as any).pictureInPictureEnabled;
+  const togglePip = async () => {
+    const v = video.current;
+    if (!v) return;
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else await v.requestPictureInPicture();
+    } catch { /* the stream may not allow it yet */ }
+  };
+  useEffect(() => {
+    const v = video.current;
+    if (!v) return;
+    const on = () => setPipOn(true), off = () => setPipOn(false);
+    v.addEventListener('enterpictureinpicture', on);
+    v.addEventListener('leavepictureinpicture', off);
+    return () => { v.removeEventListener('enterpictureinpicture', on); v.removeEventListener('leavepictureinpicture', off); };
+  }, []);
+
+  // Install as an app
+  useEffect(() => {
+    const onPrompt = (e: Event) => { e.preventDefault(); setInstallEvent(e); };
+    const onInstalled = () => setInstallEvent(null);
+    addEventListener('beforeinstallprompt', onPrompt);
+    addEventListener('appinstalled', onInstalled);
+    return () => { removeEventListener('beforeinstallprompt', onPrompt); removeEventListener('appinstalled', onInstalled); };
+  }, []);
+  const install = async () => {
+    if (!installEvent) return;
+    installEvent.prompt();
+    await installEvent.userChoice.catch(() => {});
+    setInstallEvent(null);
+  };
+
+  // Remote control: arrows zap, digits jump to a channel number, M mutes, F full screen, P picture in picture.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
@@ -190,19 +234,19 @@ export default function App({ base }: { base: string }) {
       if (e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); userTuned.current = true; step(-1); }
       else if (e.key === 'ArrowDown' || e.key === 'PageDown') { e.preventDefault(); userTuned.current = true; step(1); }
       else if (e.key === 'm' || e.key === 'M') setMuted((m) => !m);
-      else if (e.key === 'f' || e.key === 'F') { stage.current?.requestFullscreen?.(); }
-      else if (/^\d$/.test(e.key)) setDigits((d) => (d + e.key).slice(-4));
+      else if (e.key === 'f' || e.key === 'F') stage.current?.requestFullscreen?.();
+      else if (e.key === 'p' || e.key === 'P') togglePip();
+      else if (/^\d$/.test(e.key)) { setWantAll(true); setDigits((d) => (d + e.key).slice(-4)); }
     };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
   }, [step]);
 
   useEffect(() => {
-    if (!digits) return;
+    if (!digits || !all) return; // wait for the full list if it is still loading
     const t = setTimeout(() => {
-      const n = parseInt(digits, 10);
-      const hit = all?.find((c) => c.num === n);
-      if (hit) { userTuned.current = true; tune(hit, { label: 'All channels', channels: all! }); }
+      const hit = all.find((c) => c.num === parseInt(digits, 10));
+      if (hit) { userTuned.current = true; tune(hit, { label: 'All channels', channels: all }); }
       setDigits('');
     }, 1300);
     return () => clearTimeout(t);
@@ -218,9 +262,19 @@ export default function App({ base }: { base: string }) {
       (!q || c.name.toLowerCase().includes(q) || (countryName[c.country] ?? '').toLowerCase().includes(q)));
   }, [all, query, country, cat, countryName]);
   useEffect(() => setShown(PAGE), [query, country, cat]);
-  const browseLabel = [query && `“${query.trim()}”`, country && countryName[country], cat && meta?.categories.find((c) => c.id === cat)?.name].filter(Boolean).join(', ') || 'All channels';
+  const browseLabel = [query.trim() && `“${query.trim()}”`, country && countryName[country], cat && catName[cat]].filter(Boolean).join(', ') || 'All channels';
   const browseLineup: Lineup = { label: browseLabel, channels: filtered };
   const clearFilters = () => { setQuery(''); setCountry(''); setCat(''); };
+
+  const tileProps = (ch: Channel, from: Lineup) => ({
+    ch, flag: flags[ch.country], active: current?.id === ch.id, previewing: hoverId === ch.id,
+    onPick: () => pick(ch, from), onHover,
+  });
+
+  const personalRows = [
+    { id: 'favorites', title: 'Your favorites', subtitle: 'Saved on this device', list: favorites, clear: null as null | (() => void) },
+    { id: 'recent', title: 'Recently watched', subtitle: 'Pick up where you left off', list: recent, clear: () => { store.clearRecent(); setRecent([]); } },
+  ];
 
   if (loadError && !meta) {
     return <main class="fatal"><h1>Torongo</h1><p>The channel list didn't load. Check your connection, then reload the page.</p><button class="btn" onClick={() => location.reload()}>Reload</button></main>;
@@ -237,31 +291,44 @@ export default function App({ base }: { base: string }) {
         <label class="search">
           <span class="sr">Search channels</span>
           <input type="search" placeholder="Search channels or countries" value={query}
+            onFocus={() => setWantAll(true)}
             onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
-            onKeyDown={(e) => e.key === 'Enter' && document.getElementById('browse')?.scrollIntoView({ block: 'start' })} />
+            onKeyDown={(e) => e.key === 'Enter' && browse.current?.scrollIntoView({ block: 'start' })} />
         </label>
+        {installEvent && <button class="btn ghost install" onClick={install}>Install app</button>}
       </header>
 
       <section class="stage-wrap" aria-label="Now playing">
-        <div class={`stage is-${state}`} ref={stage}>
-          <video ref={video} playsInline muted={muted} controls={state === 'playing'} />
-          <div class="static" aria-hidden="true" key={osd} />
-          {current && (
-            <div class="osd" key={`o${osd}`} aria-live="polite">
-              <span class="osd-num">{pad(current.num)}</span>
-              <span class="osd-name">{current.name}</span>
-            </div>
-          )}
-          {digits && <div class="osd-digits" aria-live="assertive">{digits.padEnd(4, '–')}</div>}
-          {state === 'failed' && current && (
-            <div class="notice">
-              <p><strong>{current.name}</strong> isn't broadcasting right now{current.geo ? ', or only plays in its home country' : ''}.</p>
-              <button class="btn" onClick={() => { userTuned.current = true; step(1); }}>Next channel</button>
-            </div>
-          )}
-          {muted && state === 'playing' && (
-            <button class="unmute" onClick={() => setMuted(false)}>Turn sound on</button>
-          )}
+        <div class="slot" ref={slot}>
+          <div class={`stage is-${state}${showMini ? ' is-mini' : ''}`} ref={stage}>
+            <video ref={video} playsInline muted={muted} controls={state === 'playing' && !showMini} />
+            <div class="static" aria-hidden="true" key={osd} />
+            {current && (
+              <div class="osd" key={`o${osd}`} aria-live="polite">
+                <span class="osd-num">{pad(current.num)}</span>
+                <span class="osd-name">{current.name}</span>
+              </div>
+            )}
+            {digits && <div class="osd-digits" aria-live="assertive">{digits.padEnd(4, '–')}</div>}
+            {state === 'failed' && current && !showMini && (
+              <div class="notice">
+                <p><strong>{current.name}</strong> isn't broadcasting right now{current.geo ? ', or only plays in its home country' : ''}.</p>
+                <button class="btn" onClick={() => { userTuned.current = true; step(1); }}>Next channel</button>
+              </div>
+            )}
+            {muted && state === 'playing' && !showMini && (
+              <button class="unmute" onClick={() => setMuted(false)}>Turn sound on</button>
+            )}
+            {pipOn && <p class="pip-note">Playing in picture-in-picture</p>}
+            {showMini && (
+              <div class="mini-bar">
+                <button class="mini-back" onClick={() => slot.current?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' })}>
+                  {current?.name}
+                </button>
+                <button class="mini-close" aria-label="Close mini player" onClick={() => setMiniClosed(true)}>×</button>
+              </div>
+            )}
+          </div>
         </div>
         <div class="now">
           {current ? (
@@ -272,14 +339,18 @@ export default function App({ base }: { base: string }) {
               </div>
               <p class="now-meta">
                 {flags[current.country]} {countryName[current.country]}
-                {current.cats.length > 0 && <> · {current.cats.map((c) => meta?.categories.find((x) => x.id === c)?.name).join(', ')}</>}
+                {current.cats.length > 0 && <> · {current.cats.map((c) => catName[c]).join(', ')}</>}
                 {current.quality && <> · {current.quality}</>}
                 {lineup && <> · in {lineup.label}</>}
               </p>
               <div class="zap">
                 <button class="btn ghost" onClick={() => { userTuned.current = true; step(-1); }} aria-label="Previous channel">▲ Prev</button>
                 <button class="btn ghost" onClick={() => { userTuned.current = true; step(1); }} aria-label="Next channel">▼ Next</button>
-                <span class="hint">Use ↑ ↓ to zap, type a channel number to jump, M to mute, F for full screen</span>
+                <button class={`btn ghost fav${isFav ? ' is-on' : ''}`} onClick={toggleFav} aria-pressed={isFav}>
+                  {isFav ? '★ Saved' : '☆ Save'}
+                </button>
+                {canPip && <button class="btn ghost" onClick={togglePip} aria-pressed={pipOn} disabled={state !== 'playing'}>Pop out</button>}
+                <span class="hint">↑ ↓ zap · type a number to jump · M mute · F full screen · P pop out</span>
               </div>
             </>
           ) : (
@@ -288,6 +359,19 @@ export default function App({ base }: { base: string }) {
         </div>
       </section>
 
+      {personalRows.map((r) => r.list.length > 0 && (
+        <section class="row personal" key={r.id} aria-labelledby={`h-${r.id}`}>
+          <div class="row-head">
+            <h2 id={`h-${r.id}`}>{r.title}</h2>
+            <p>{r.subtitle}</p>
+            {r.clear && <button class="link" onClick={r.clear}>Clear</button>}
+          </div>
+          <div class="rail">
+            {r.list.map((ch) => <Tile key={ch.id} {...tileProps(ch, { label: r.title, channels: r.list })} />)}
+          </div>
+        </section>
+      ))}
+
       {rows.map((r) => r.list.length > 0 && (
         <section class="row" key={r.id} aria-labelledby={`h-${r.id}`}>
           <div class="row-head">
@@ -295,15 +379,12 @@ export default function App({ base }: { base: string }) {
             <p>{r.subtitle}</p>
           </div>
           <div class="rail">
-            {r.list.map((ch) => (
-              <Tile key={ch.id} ch={ch} flag={flags[ch.country]} active={current?.id === ch.id}
-                onPick={() => pick(ch, { label: r.title, channels: r.list })} />
-            ))}
+            {r.list.map((ch) => <Tile key={ch.id} {...tileProps(ch, { label: r.title, channels: r.list })} />)}
           </div>
         </section>
       ))}
 
-      <section class="browse" id="browse" aria-labelledby="h-browse">
+      <section class="browse" id="browse" ref={browse} aria-labelledby="h-browse">
         <div class="row-head">
           <h2 id="h-browse">Every channel</h2>
           <p>{meta ? `${meta.total.toLocaleString()} live channels from ${meta.countries.length} countries` : 'Loading…'}</p>
@@ -311,7 +392,7 @@ export default function App({ base }: { base: string }) {
         <div class="filters">
           <select value={country} onChange={(e) => setCountry((e.target as HTMLSelectElement).value)} aria-label="Country">
             <option value="">All countries</option>
-            {meta?.countries.map((c) => <option value={c.code}>{c.flag} {c.name} ({c.count})</option>)}
+            {meta?.countries.map((c) => <option value={c.code}>{c.name} ({c.count})</option>)}
           </select>
           <div class="chips" role="group" aria-label="Category">
             <button class={`chip${cat === '' ? ' is-on' : ''}`} aria-pressed={cat === ''} onClick={() => setCat('')}>All</button>
@@ -335,9 +416,7 @@ export default function App({ base }: { base: string }) {
           <>
             <p class="count">{filtered.length.toLocaleString()} channels</p>
             <div class="grid">
-              {filtered.slice(0, shown).map((ch) => (
-                <Tile key={ch.id} ch={ch} flag={flags[ch.country]} active={current?.id === ch.id} onPick={() => pick(ch, browseLineup)} />
-              ))}
+              {filtered.slice(0, shown).map((ch) => <Tile key={ch.id} {...tileProps(ch, browseLineup)} />)}
             </div>
             {shown < filtered.length && (
               <button class="btn more" onClick={() => setShown((s) => s + PAGE * 2)}>Show more channels</button>
