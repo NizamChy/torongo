@@ -261,6 +261,9 @@ export default function Movies({ base }: { base: string }) {
       )}
 
       <footer class="foot">
+        <a class="tmdb-credit" href="https://www.themoviedb.org" rel="noopener" target="_blank" aria-label="The Movie Database (TMDB)">
+          <img src={`${base}tmdb-logo.svg`} alt="TMDB" width="95" height="41" loading="lazy" />
+        </a>
         <div class="foot-notes">
           <p>Torongo doesn't host any movie or series. Posters, descriptions, trailers and streaming availability come from <a href="https://www.themoviedb.org" rel="noopener">TMDB</a> and <a href="https://www.justwatch.com" rel="noopener">JustWatch</a>. This product uses the TMDB API but is not endorsed or certified by TMDB. Free films are played from the <a href="https://archive.org/details/feature_films" rel="noopener">Internet Archive</a>.</p>
           <p>Someone who wants a free film removed can <a href="https://github.com/NizamChy/torongo/issues/new" rel="noopener">open an issue</a>. {home && <>List updated {new Date(home.updated).toLocaleDateString()}.</>}</p>

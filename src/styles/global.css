@@ -176,6 +176,8 @@ button, input, select { font: inherit; color: inherit; }
 .credit-name { font: 700 clamp(28px, 4vw, 46px)/1.05 var(--display); letter-spacing: -0.03em; }
 .credit-cta { margin-top: 6px; color: var(--signal); font-size: 15px; text-decoration: underline; text-decoration-color: #3fd0e055; text-underline-offset: 4px; }
 .credit:hover .credit-cta { text-decoration-color: var(--signal); }
+.tmdb-credit { display: inline-block; justify-self: start; }
+.tmdb-credit img { display: block; height: 41px; width: auto; }
 .foot-notes p:last-child { margin-bottom: 0; }
 .fatal { min-height: 100vh; display: grid; place-content: center; text-align: center; gap: 8px; padding: var(--gutter); }
 .fatal h1 { font: 700 32px var(--display); margin: 0; }
