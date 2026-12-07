@@ -123,7 +123,7 @@ button, input, select { font: inherit; color: inherit; }
 .row-head { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
 .row-head h2 { margin: 0; font: 700 22px/1.2 var(--display); letter-spacing: -0.01em; }
 .row-head p { margin: 0; color: var(--mute); }
-.rail { display: grid; grid-auto-flow: column; grid-auto-columns: 168px; gap: 14px; overflow-x: auto; padding: 4px 4px 14px; margin: -4px; scroll-snap-type: x proximity; scrollbar-color: var(--line) transparent; }
+.rail { display: grid; grid-auto-flow: column; grid-auto-columns: 168px; gap: 14px; overflow-x: auto; padding: 4px 4px 14px; margin: -4px; scroll-snap-type: x proximity; }
 .rail > * { scroll-snap-align: start; }
 
 .tile { display: flex; flex-direction: column; gap: 8px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; min-width: 0; }
@@ -284,3 +284,18 @@ a.link { color: var(--signal); width: fit-content; }
   .sheet-video + .sheet-text { grid-column: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .card:hover .poster { transform: none; } }
+
+/* scrollbars: thin, in the page palette, and they light up when the pointer is over them */
+* { scrollbar-width: thin; scrollbar-color: #4a4590 transparent; }
+html { scrollbar-color: #4a4590 var(--deep); }
+*:hover { scrollbar-color: #6f69c4 transparent; }
+html:hover { scrollbar-color: #6f69c4 var(--deep); }
+.rail:hover, .sheet:hover { scrollbar-color: var(--signal) transparent; }
+/* Safari and older browsers that only know the -webkit- pieces */
+@supports not (scrollbar-color: red blue) {
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  html::-webkit-scrollbar-track { background: var(--deep); }
+  ::-webkit-scrollbar-thumb { background: #4a4590; border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+  ::-webkit-scrollbar-thumb:hover { background: #6f69c4; background-clip: padding-box; }
+}
