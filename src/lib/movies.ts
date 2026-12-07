@@ -16,6 +16,8 @@ export interface Detail {
 export interface Title {
   key: string; id: number | string; kind: Kind; title: string; year: number;
   image: string; rating: number; genres: string[]; lang: string;
+  /** YouTube videos: when it was published, in milliseconds since 1970. */
+  published?: number;
 }
 
 export const KIND_LABEL = { 0: 'Movie', 1: 'Series', 2: 'Free film', 3: 'Full movie' } as const;
@@ -29,7 +31,9 @@ const IMG = 'https://image.tmdb.org/t/p/';
 
 export function decode(t: ItemTuple, genres: string[]): Title {
   const [id, kind, title, year, image, rating, g, lang] = t;
-  return { key: `${'mtfy'[kind]}${id}`, id, kind, title, year, image, rating, genres: g.map((i) => genres[i]), lang };
+  const base = { key: `${'mtfy'[kind]}${id}`, id, kind, title, year, image, rating, genres: g.map((i) => genres[i]), lang };
+  // For YouTube videos the rating slot carries the publish day.
+  return kind === 3 ? { ...base, rating: 0, published: rating > 0 ? rating * 864e5 : undefined } : base;
 }
 
 /** Poster URL at a given TMDB width; the Internet Archive thumbnail for free films; the video frame for YouTube. */

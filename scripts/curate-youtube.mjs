@@ -58,5 +58,19 @@ for (const c of cfg.channels) {
   out.push(...picked.slice(0, PER_CHANNEL));
 }
 if (!out.length) throw new Error('Nothing found: keeping the old list.');
+
+// The day each video went up, from its watch page (the Videos tab only says "3 years ago").
+let next = 0;
+await Promise.all(Array.from({ length: 6 }, async () => {
+  while (next < out.length) {
+    const v = out[next++];
+    try {
+      const html = await (await fetch(`https://www.youtube.com/watch?v=${v.id}`, { headers: HEADERS, signal: AbortSignal.timeout(20000) })).text();
+      const day = /<meta itemprop="uploadDate" content="([0-9]{4}-[0-9]{2}-[0-9]{2})/.exec(html)?.[1];
+      if (day) v.published = day;
+    } catch { /* leave the date out */ }
+  }
+}));
+console.log(`${out.filter((v) => v.published).length} of ${out.length} have a publish date.`);
 await writeFile(new URL('./youtube-videos.json', import.meta.url), JSON.stringify(out, null, 1) + '\n');
 console.log(`Wrote ${out.length} videos.`);

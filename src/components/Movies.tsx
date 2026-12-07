@@ -61,10 +61,14 @@ function DetailDialog({ base, title: t, region, saved, onRegion, onSave, onClose
     return () => { gone = true; };
   }, [t.key]);
 
+  // The trailer opens at the top of the sheet: bring it into view if the button was lower down.
+  useEffect(() => { if (trailer) ref.current?.scrollTo({ top: 0, behavior: 'smooth' }); }, [trailer]);
+
   const where = detail?.where[region];
   const groups = where ? [['Stream', where.stream], ['Rent', where.rent], ['Buy', where.buy]].filter(([, l]) => (l as string[]).length) as [string, string[]][] : [];
   const regionName = REGIONS.find((r) => r.code === region)?.name ?? region;
-  const facts = [KIND_LABEL[t.kind], t.kind === 3 ? t.image : '', t.year || '', detail ? runtimeText(detail, t.kind) : '', t.rating ? `★ ${(t.rating / 10).toFixed(1)}` : ''].filter(Boolean);
+  const published = t.published ? new Date(t.published).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }) : '';
+  const facts = [KIND_LABEL[t.kind], t.kind === 3 ? t.image : '', t.kind === 3 ? (published && `Published ${published}`) : t.year || '', detail ? runtimeText(detail, t.kind) : '', t.rating ? `★ ${(t.rating / 10).toFixed(1)}` : ''].filter(Boolean);
 
   return (
     <dialog ref={ref} class="sheet" aria-labelledby="sheet-title" onClose={onClose}

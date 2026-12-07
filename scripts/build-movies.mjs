@@ -11,6 +11,7 @@
 //     kind: 0 movie, 1 series (TMDB), 2 free film (Internet Archive; id is the archive identifier),
 //           3 full movie or drama on an official YouTube channel (id is the video id)
 //     image: TMDB poster path (kinds 0, 1); the channel name for kind 3; empty for kind 2
+//     rating: for kind 3 it is the day the video was published, in days since 1970
 //     rating: TMDB vote average x 10, as a whole number
 // details/<n>.json: { "<m|t><id>": detail } with shard n = id % SHARDS, loaded when a title is opened.
 
@@ -161,7 +162,9 @@ async function youtubeRows() {
       // Serials share one title across many videos: keep the part after the bar to tell them apart.
       const dup = clean.filter((c) => c === clean[i]).length > 1;
       const title = dup ? v.title.replace(/&amp;/g, '&').split('|').slice(0, 3).join(' · ').slice(0, 90) : clean[i];
-      return addItem([v.id, 3, title, 0, v.channel, 0, [], v.lang]);
+      // No rating for these: the rating slot holds the publish day (days since 1970) instead.
+      const day = v.published ? Math.floor(Date.parse(v.published) / 864e5) : 0;
+      return addItem([v.id, 3, title, v.published ? Number(v.published.slice(0, 4)) : 0, v.channel, day, [], v.lang]);
     });
     if (list.length) rowsOut.push({ id, title: def.title, subtitle: def.subtitle, kind: 3, items: list });
   }
