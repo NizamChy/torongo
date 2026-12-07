@@ -8,15 +8,19 @@
 //
 // home.json:  { updated, genres: [name], items: [item], rows: [{ id, title, subtitle, kind, items: [index] }] }
 //   item: [id, kind, title, year, image, rating, genreIndexes, lang]
-//     kind: 0 movie, 1 series (TMDB), 2 free film (Internet Archive; id is the archive identifier)
-//     image: TMDB poster path (kinds 0, 1); empty for kind 2 (the thumbnail comes from the archive)
+//     kind: 0 movie, 1 series (TMDB), 2 free film (Internet Archive; id is the archive identifier),
+//           3 full movie or drama on an official YouTube channel (id is the video id)
+//     image: TMDB poster path (kinds 0, 1); the channel name for kind 3; empty for kind 2
 //     rating: TMDB vote average x 10, as a whole number
 // details/<n>.json: { "<m|t><id>": detail } with shard n = id % SHARDS, loaded when a title is opened.
 
-import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import { mkdir, writeFile, readFile, cp, rm } from 'node:fs/promises';
 
 const OUT = new URL('../public/data/movies/', import.meta.url);
 const CACHE_FILE = new URL('../node_modules/.cache/torongo-tmdb.json', import.meta.url);
+const EMBED_FILE = new URL('../node_modules/.cache/torongo-ytembed.json', import.meta.url);
+/** The last complete build, kept so a day when TMDB is down doesn't empty the site. */
+const LAST_GOOD = new URL('../node_modules/.cache/torongo-movies/', import.meta.url);
 const SHARDS = 16;
 const REGIONS = ['BD', 'IN', 'US', 'GB'];
 const DETAIL_TTL_DAYS = 6;
@@ -120,9 +124,58 @@ try { free = await archiveFilms(); } catch (e) { console.warn(`  skipped: ${e.me
 console.log(`  ${free.length} films`);
 const freeRow = free.map((f) => addItem([f.id, 2, f.title, f.year, '', 0, [], 'en']));
 
+// ---------- full movies on official YouTube channels ----------
+// The list comes from scripts/youtube-videos.json (npm run curate:youtube). Here we only keep videos that
+// YouTube still lets other sites embed, and cache the answer for a week.
+const ytCfg = JSON.parse(await readFile(new URL('./youtube-movies.json', import.meta.url), 'utf8'));
+let ytVideos = [];
+try { ytVideos = JSON.parse(await readFile(new URL('./youtube-videos.json', import.meta.url), 'utf8')); } catch { /* not curated yet */ }
+let embedCache = {};
+try { embedCache = JSON.parse(await readFile(EMBED_FILE, 'utf8')); } catch { /* first run */ }
+async function embeddable(id) {
+  const hit = embedCache[id];
+  if (hit && Date.now() - hit.at < 7 * 864e5) return hit.ok;
+  try {
+    const res = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${id}&format=json`, { signal: AbortSignal.timeout(15000) });
+    if (res.ok) { embedCache[id] = { ok: true, at: Date.now() }; return true; }
+    if ([401, 403, 404].includes(res.status)) { embedCache[id] = { ok: false, at: Date.now() }; return false; }
+  } catch { /* offline or throttled: don't decide */ }
+  return hit ? hit.ok : true;
+}
+/** "Mayor Sahab Full Movie | Kamal Haasan" -> "Mayor Sahab" */
+function cleanTitle(t) {
+  const head = t.replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').split('|')[0];
+  const c = head
+    .replace(/[(]?full +(?:hd +|4k +)?(?:hindi +|bangla +|english +)?(?:hd +)?(?:movie|film|natok|drama)s?[)]?/gi, ' ')
+    .replace(/4k/gi, ' ')
+    .replace(/ {2,}/g, ' ').replace(/[ :-]+$/, '').trim();
+  return (c.length >= 3 ? c : head.trim()).slice(0, 80);
+}
+async function youtubeRows() {
+  const ok = await pool(ytVideos, 8, (v) => embeddable(v.id));
+  const rowsOut = [];
+  for (const [id, def] of Object.entries(ytCfg.rows)) {
+    const picked = ytVideos.filter((v, i) => ok[i] && v.row === id);
+    const clean = picked.map((v) => cleanTitle(v.title));
+    const list = picked.map((v, i) => {
+      // Serials share one title across many videos: keep the part after the bar to tell them apart.
+      const dup = clean.filter((c) => c === clean[i]).length > 1;
+      const title = dup ? v.title.replace(/&amp;/g, '&').split('|').slice(0, 3).join(' · ').slice(0, 90) : clean[i];
+      return addItem([v.id, 3, title, 0, v.channel, 0, [], v.lang]);
+    });
+    if (list.length) rowsOut.push({ id, title: def.title, subtitle: def.subtitle, kind: 3, items: list });
+  }
+  await mkdir(new URL('./', EMBED_FILE), { recursive: true });
+  await writeFile(EMBED_FILE, JSON.stringify(embedCache));
+  return rowsOut;
+}
+
+// ---------- TMDB ----------
+const afterFree = { items: items.length };
+let restored = false;
 if (!TOKEN) {
   console.warn('No TMDB_TOKEN: writing the free-to-watch list only.');
-} else {
+} else try {
   const { genres: mg } = await tmdb('/genre/movie/list');
   const { genres: tg } = await tmdb('/genre/tv/list');
   const genreName = { 0: new Map(mg.map((g) => [g.id, g.name])), 1: new Map(tg.map((g) => [g.id, g.name])) };
@@ -160,7 +213,8 @@ if (!TOKEN) {
     ['m-cinema', 'In cinemas now', 'New releases on the big screen', '/movie/now_playing', {}, 2],
     ['m-top', 'All-time favourites', 'The highest rated films ever made', '/movie/top_rated', {}, 3],
     ['m-classic', 'Classics', 'Before 1990, still worth your evening', '/discover/movie', { sort_by: 'vote_average.desc', 'vote_count.gte': 1500, 'primary_release_date.lte': '1989-12-31' }, 2],
-    ['m-bn', 'Bangla cinema', 'Films from Bangladesh and West Bengal', '/discover/movie', { ...POP, 'vote_count.gte': 15, with_original_language: 'bn' }, 2],
+    ['m-bd', 'Made in Bangladesh', 'Dhallywood and independent films', '/discover/movie', { sort_by: 'popularity.desc', with_origin_country: 'BD' }, 3],
+    ['m-bn', 'Bangla cinema', 'Films from Bangladesh and West Bengal', '/discover/movie', { ...POP, 'vote_count.gte': 5, with_original_language: 'bn' }, 3],
     ['m-hi', 'Bollywood', 'Hindi films, old and new', '/discover/movie', { ...POP, with_original_language: 'hi' }, 2],
     ['m-ko', 'Korean cinema', 'From Seoul to the Oscars', '/discover/movie', { ...POP, with_original_language: 'ko' }, 1],
     ['m-ja', 'Japanese cinema', 'Live action and anime films', '/discover/movie', { ...POP, with_original_language: 'ja' }, 1],
@@ -179,7 +233,8 @@ if (!TOKEN) {
     ['t-popular', 'Popular series', 'Most watched right now', '/tv/popular', {}, 3],
     ['t-air', 'On air now', 'New episodes this week', '/tv/on_the_air', {}, 2],
     ['t-top', 'All-time favourites', 'The highest rated series ever made', '/tv/top_rated', {}, 3],
-    ['t-bn', 'Bangla series', 'Dramas and shows in Bangla', '/discover/tv', { ...POP, 'vote_count.gte': 5, with_original_language: 'bn' }, 1],
+    ['t-bd', 'Made in Bangladesh', 'Series and shows from Bangladesh', '/discover/tv', { sort_by: 'popularity.desc', with_origin_country: 'BD' }, 3],
+    ['t-bn', 'Bangla series', 'Dramas and shows in Bangla', '/discover/tv', { sort_by: 'popularity.desc', with_original_language: 'bn' }, 3],
     ['t-hi', 'Hindi series', 'From the biggest Indian studios', '/discover/tv', { ...POP, 'vote_count.gte': 30, with_original_language: 'hi' }, 2],
     ['t-ko', 'Korean dramas', 'K-drama, thrillers and more', '/discover/tv', { ...POP, with_original_language: 'ko' }, 2],
     ['t-anime', 'Anime', 'Japanese animation', '/discover/tv', { ...POP, with_original_language: 'ja', with_genres: 16 }, 2],
@@ -205,7 +260,9 @@ if (!TOKEN) {
     const [id, kind] = it;
     const key = `${kind === 0 ? 'm' : 't'}${id}`;
     if (fresh(cache[key])) return [key, id, cache[key].d];
-    const r = await tmdb(`/${kind === 0 ? 'movie' : 'tv'}/${id}`, { append_to_response: 'videos,credits,watch/providers' });
+    let r;
+    try { r = await tmdb(`/${kind === 0 ? 'movie' : 'tv'}/${id}`, { append_to_response: 'videos,credits,watch/providers' }); }
+    catch (e) { if (/401/.test(e.message)) throw e; return [key, id, cache[key]?.d ?? null]; } // keep the stale copy
     if (!r) return [key, id, null];
     fetched++;
     const vids = (r.videos?.results ?? []).filter((v) => v.site === 'YouTube');
@@ -244,9 +301,25 @@ if (!TOKEN) {
   for (const k of Object.keys(cache)) if (!live.has(k)) delete cache[k];
   await mkdir(new URL('./', CACHE_FILE), { recursive: true });
   await writeFile(CACHE_FILE, JSON.stringify(cache));
+} catch (e) {
+  console.warn(`TMDB failed: ${e.message}`);
+  try {
+    await rm(OUT, { recursive: true, force: true });
+    await cp(LAST_GOOD, OUT, { recursive: true });
+    restored = true;
+    console.warn('Kept the last complete movie data from the previous build.');
+  } catch {
+    console.warn('No earlier build to fall back on: writing the free films only.');
+    items.length = afterFree.items; rows.length = 0; genres.length = 0;
+    itemIndex.clear();
+    items.forEach((it, i) => itemIndex.set(`${it[1]}:${it[0]}`, i));
+    await mkdir(new URL('details/', OUT), { recursive: true });
+  }
 }
+if (restored) process.exit(0);
 
-// The free row goes first: it is the one thing people can press play on right here.
+// What people can press play on right here goes first: free films, then full movies from YouTube.
+rows.unshift(...await youtubeRows());
 if (freeRow.length) {
   rows.unshift({
     id: 'free', title: 'Free to watch here',
@@ -256,3 +329,7 @@ if (freeRow.length) {
 
 await writeFile(new URL('home.json', OUT), JSON.stringify({ updated: new Date().toISOString(), tmdb: !!TOKEN, genres, items, rows }));
 console.log(`Wrote ${items.length} titles in ${rows.length} rows.`);
+if (TOKEN) {
+  await rm(LAST_GOOD, { recursive: true, force: true });
+  await cp(OUT, LAST_GOOD, { recursive: true });
+}

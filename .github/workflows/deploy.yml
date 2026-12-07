@@ -35,6 +35,8 @@ jobs:
             node_modules/.cache/torongo-youtube.json
             node_modules/.cache/torongo-wikidata.json
             node_modules/.cache/torongo-tmdb.json
+            node_modules/.cache/torongo-ytembed.json
+            node_modules/.cache/torongo-movies
           key: data-cache-${{ github.run_id }}
           restore-keys: data-cache-
       - name: Build channel data

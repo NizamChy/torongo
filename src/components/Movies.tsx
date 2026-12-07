@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
-  KIND_LABEL, REGIONS, archiveEmbed, archivePage, decode, fold, loadDetail, poster, runtimeText, store,
-  type Detail, type Home, type Title,
+  KIND_LABEL, REGIONS, archiveEmbed, archivePage, decode, fold, loadDetail, poster, runtimeText, store, youtubeEmbed, youtubePage,
+  type Detail, type Home, type Kind, type Title,
 } from '../lib/movies';
 
 const PAGE = 48;
@@ -9,7 +9,12 @@ type Filter = 'all' | 'movies' | 'series' | 'free';
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'all', label: 'Everything' }, { id: 'movies', label: 'Movies' }, { id: 'series', label: 'Series' }, { id: 'free', label: 'Free to watch here' },
 ];
-const matches = (f: Filter, kind: number) => f === 'all' || (f === 'movies' && kind === 0) || (f === 'series' && kind === 1) || (f === 'free' && kind === 2);
+const matches = (f: Filter, kind: number) => f === 'all' || (f === 'movies' && kind === 0) || (f === 'series' && kind === 1) || (f === 'free' && kind >= 2);
+const SORTS = [{ id: 'pop', label: 'Most popular' }, { id: 'rating', label: 'Highest rated' }, { id: 'new', label: 'Newest' }, { id: 'az', label: 'A to Z' }] as const;
+type Sort = (typeof SORTS)[number]['id'];
+const DECADES = [2020, 2010, 2000, 1990, 1980, 1970, 1960, 0];
+const decadeLabel = (d: number) => (d === 0 ? 'Before 1960' : `${d}s`);
+const inDecade = (year: number, d: number) => (d === 0 ? year > 0 && year < 1960 : year >= d && year < d + 10);
 
 // ---------- cards ----------
 function Poster({ t, width = 342 }: { t: Title; width?: 185 | 342 | 500 }) {
@@ -21,13 +26,14 @@ function Poster({ t, width = 342 }: { t: Title; width?: 185 | 342 | 500 }) {
 
 function Card({ t, onOpen }: { t: Title; onOpen: (t: Title) => void }) {
   return (
-    <button class="card" onClick={() => onOpen(t)}>
+    <button class={`card${t.kind === 3 ? ' wide' : ''}`} onClick={() => onOpen(t)}>
       <span class="poster"><Poster t={t} /></span>
       <span class="tile-name">{t.title}</span>
       <span class="tile-meta">
+        {t.kind === 3 && <span>{t.image}</span>}
         {t.year > 0 && <span>{t.year}</span>}
         {t.rating > 0 && <span class="rate" title="TMDB rating out of 10">★ {(t.rating / 10).toFixed(1)}</span>}
-        {t.kind === 2 && <span class="tag free-tag">Free</span>}
+        {t.kind >= 2 && <span class="tag free-tag">Free</span>}
       </span>
     </button>
   );
@@ -58,7 +64,7 @@ function DetailDialog({ base, title: t, region, saved, onRegion, onSave, onClose
   const where = detail?.where[region];
   const groups = where ? [['Stream', where.stream], ['Rent', where.rent], ['Buy', where.buy]].filter(([, l]) => (l as string[]).length) as [string, string[]][] : [];
   const regionName = REGIONS.find((r) => r.code === region)?.name ?? region;
-  const facts = [KIND_LABEL[t.kind], t.year || '', detail ? runtimeText(detail, t.kind) : '', t.rating ? `★ ${(t.rating / 10).toFixed(1)}` : ''].filter(Boolean);
+  const facts = [KIND_LABEL[t.kind], t.kind === 3 ? t.image : '', t.year || '', detail ? runtimeText(detail, t.kind) : '', t.rating ? `★ ${(t.rating / 10).toFixed(1)}` : ''].filter(Boolean);
 
   return (
     <dialog ref={ref} class="sheet" aria-labelledby="sheet-title" onClose={onClose}
@@ -69,6 +75,11 @@ function DetailDialog({ base, title: t, region, saved, onRegion, onSave, onClose
           <div class="sheet-video">
             <iframe src={archiveEmbed(t.id)} title={`${t.title}, from the Internet Archive`} allowFullScreen
               allow="fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" />
+          </div>
+        ) : t.kind === 3 ? (
+          <div class="sheet-video">
+            <iframe src={youtubeEmbed(t.id)} title={`${t.title}, on YouTube`} allowFullScreen
+              allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" />
           </div>
         ) : trailer && detail?.trailer ? (
           <div class="sheet-video">
@@ -84,18 +95,19 @@ function DetailDialog({ base, title: t, region, saved, onRegion, onSave, onClose
           <p class="facts">{facts.map((f, i) => <span key={i}>{f}</span>)}</p>
           {t.genres.length > 0 && <p class="genres">{t.genres.map((g) => <span class="tag" key={g}>{g}</span>)}</p>}
           {detail?.tagline && <p class="tagline">{detail.tagline}</p>}
-          {detail === undefined && t.kind !== 2 && <p class="muted">Loading…</p>}
+          {detail === undefined && t.kind < 2 && <p class="muted">Loading…</p>}
           {detail?.about && <p class="about">{detail.about}</p>}
           {detail && detail.by.length > 0 && <p class="credit-line"><span>{t.kind === 0 ? 'Directed by' : 'Created by'}</span> {detail.by.join(', ')}</p>}
           {detail && detail.cast.length > 0 && <p class="credit-line"><span>Starring</span> {detail.cast.join(', ')}</p>}
+          {t.kind === 3 && <p class="muted">Free on the official {t.image} YouTube channel, with ads. If it doesn't start, <a href={youtubePage(t.id)} rel="noopener" target="_blank">open it on YouTube</a>.</p>}
           {t.kind === 2 && <p class="muted">An old film from the Internet Archive, played from there. If it doesn't start, <a href={archivePage(t.id)} rel="noopener" target="_blank">open it on archive.org</a>.</p>}
 
           <div class="sheet-actions">
-            {t.kind !== 2 && detail?.trailer && !trailer && <button class="btn" onClick={() => setTrailer(true)}>▶ Watch trailer</button>}
+            {t.kind < 2 && detail?.trailer && !trailer && <button class="btn" onClick={() => setTrailer(true)}>▶ Watch trailer</button>}
             <button class={`btn ghost${saved ? ' is-on' : ''}`} onClick={onSave} aria-pressed={saved}>{saved ? '★ In your list' : '☆ Add to my list'}</button>
           </div>
 
-          {t.kind !== 2 && detail && (
+          {t.kind < 2 && detail && (
             <section class="where" aria-labelledby="where-h">
               <div class="where-head">
                 <h3 id="where-h">Where to watch</h3>
@@ -114,9 +126,11 @@ function DetailDialog({ base, title: t, region, saved, onRegion, onSave, onClose
                   {where?.link && <p class="muted"><a href={where.link} rel="noopener" target="_blank">See every option in {regionName}</a></p>}
                 </>
               ) : (
-                <p class="muted">Not listed on a streaming service in {regionName} right now.</p>
+                <p class="muted">{region === 'BD'
+                  ? "TMDB has no streaming data for Bangladesh. Pick India to see where it streams nearby."
+                  : `Not listed on a streaming service in ${regionName} right now.`}</p>
               )}
-              <p class="muted small">Streaming data from JustWatch, through TMDB. It changes often.</p>
+              <p class="muted small">Streaming data from JustWatch, through TMDB. It is for the country you pick and may not play from Bangladesh. It changes often.</p>
             </section>
           )}
         </div>
@@ -133,7 +147,11 @@ export default function Movies({ base }: { base: string }) {
   const [query, setQuery] = useState('');
   const [shown, setShown] = useState(PAGE);
   const [list, setList] = useState<Title[]>([]);
-  const [region, setRegion] = useState('BD');
+  const [region, setRegion] = useState('IN');
+  const [genre, setGenre] = useState('');
+  const [decade, setDecade] = useState(-1);
+  const [sort, setSort] = useState<Sort>('pop');
+  const [browseShown, setBrowseShown] = useState(PAGE);
   const [open, setOpen] = useState<Title | null>(null);
 
   useEffect(() => {
@@ -177,6 +195,32 @@ export default function Movies({ base }: { base: string }) {
   const rows = useMemo(() => home?.rows.filter((r) => matches(filter, r.kind)) ?? [], [home, filter]);
   const myList = list.filter((t) => matches(filter, t.kind));
 
+  // Browse everything: genre, decade and order, over the TMDB catalogue.
+  const browsed = useMemo(() => {
+    const found = titles.filter((t) => t.kind < 2 && matches(filter, t.kind)
+      && (!genre || t.genres.includes(genre)) && (decade < 0 || inDecade(t.year, decade)));
+    // The catalogue is stored most popular first, so its own order is the popularity order.
+    const order = new Map(titles.map((t, i) => [t.key, i]));
+    return found.sort(sort === 'az' ? (a, b) => a.title.localeCompare(b.title)
+      : sort === 'new' ? (a, b) => b.year - a.year || b.rating - a.rating
+      : sort === 'rating' ? (a, b) => b.rating - a.rating
+      : (a, b) => order.get(a.key)! - order.get(b.key)!);
+  }, [titles, filter, genre, decade, sort]);
+  useEffect(() => setBrowseShown(PAGE), [filter, genre, decade, sort]);
+  const genreList = useMemo(() => [...(home?.genres ?? [])].sort((a, b) => a.localeCompare(b)), [home]);
+
+  // A link such as /movies/#m-hi (from Live TV) scrolls to that row.
+  useEffect(() => {
+    if (!home) return;
+    const go = () => {
+      const id = location.hash.slice(1);
+      if (home.rows.some((r) => r.id === id)) document.getElementById(`row-${id}`)?.scrollIntoView({ block: 'start' });
+    };
+    go();
+    addEventListener('hashchange', go);
+    return () => removeEventListener('hashchange', go);
+  }, [home]);
+
   if (failed) {
     return <main class="fatal"><h1>Torongo</h1><p>The movie list didn't load. Check your connection, then reload the page.</p><button class="btn" onClick={() => location.reload()}>Reload</button></main>;
   }
@@ -204,6 +248,7 @@ export default function Movies({ base }: { base: string }) {
         <div class="movies-intro">
           <h1>Movies &amp; series</h1>
           <p>Find what to watch, see the trailer, and learn where to stream it. Old classics play free, right here.</p>
+          {home?.tmdb && <a class="link" href="#browse">Browse by genre and year ↓</a>}
           <div class="chips" role="group" aria-label="Show">
             {FILTERS.map((f) => (
               <button key={f.id} class={`chip${filter === f.id ? ' is-on' : ''}`} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label}</button>
@@ -243,13 +288,50 @@ export default function Movies({ base }: { base: string }) {
             )}
             {rows.length === 0 && <p class="empty">Nothing in this filter yet.</p>}
             {rows.map((r) => (
-              <section class="row" key={r.id} aria-labelledby={`h-${r.id}`}>
+              <section class="row" key={r.id} id={`row-${r.id}`} aria-labelledby={`h-${r.id}`}>
                 <div class="row-head"><h2 id={`h-${r.id}`}>{r.title}</h2>{r.subtitle && <p>{r.subtitle}</p>}</div>
-                <div class="rail posters">
+                <div class={`rail posters${r.kind === 3 ? ' wides' : ''}`}>
                   {r.items.map((i) => <Card key={titles[i].key} t={titles[i]} onOpen={openTitle} />)}
                 </div>
               </section>
             ))}
+
+            {home.tmdb && filter !== 'free' && (
+              <section class="browse" id="browse" aria-labelledby="h-browse">
+                <div class="row-head"><h2 id="h-browse">Browse by genre and year</h2><p>Everything in the catalogue</p></div>
+                <div class="filters">
+                  <label class="field"><span class="sr">Genre</span>
+                    <select value={genre} onChange={(e) => setGenre((e.target as HTMLSelectElement).value)}>
+                      <option value="">All genres</option>
+                      {genreList.map((g) => <option value={g}>{g}</option>)}
+                    </select>
+                  </label>
+                  <label class="field"><span class="sr">Decade</span>
+                    <select value={String(decade)} onChange={(e) => setDecade(Number((e.target as HTMLSelectElement).value))}>
+                      <option value="-1">Any year</option>
+                      {DECADES.map((d) => <option value={String(d)}>{decadeLabel(d)}</option>)}
+                    </select>
+                  </label>
+                  <label class="field"><span class="sr">Sort by</span>
+                    <select value={sort} onChange={(e) => setSort((e.target as HTMLSelectElement).value as Sort)}>
+                      {SORTS.map((o) => <option value={o.id}>{o.label}</option>)}
+                    </select>
+                  </label>
+                  {(genre || decade >= 0) && <button class="btn ghost" onClick={() => { setGenre(''); setDecade(-1); }}>Clear</button>}
+                </div>
+                {browsed.length === 0 ? (
+                  <p class="empty">No titles match. Try another genre or decade.</p>
+                ) : (
+                  <>
+                    <p class="count" aria-live="polite">{browsed.length.toLocaleString()} titles</p>
+                    <div class="grid posters">
+                      {browsed.slice(0, browseShown).map((t) => <Card key={t.key} t={t} onOpen={openTitle} />)}
+                    </div>
+                    {browseShown < browsed.length && <button class="btn more" onClick={() => setBrowseShown((n) => n + PAGE)}>Show more</button>}
+                  </>
+                )}
+              </section>
+            )}
           </>
         )}
       </main>

@@ -1,0 +1,18 @@
+{
+  "_note": "Official channels that upload full movies or dramas for free. scripts/curate-youtube.mjs reads their video lists into scripts/youtube-videos.json; the build keeps only the videos YouTube lets other sites embed.",
+  "rows": {
+    "yt-bn": { "title": "Bangla movies and natok on YouTube", "subtitle": "Full films and drama serials from official Bangladeshi channels" },
+    "yt-hi": { "title": "Hindi full movies on YouTube", "subtitle": "Free, from the studios' own channels" },
+    "yt-en": { "title": "English full movies on YouTube", "subtitle": "Free, with ads, from the distributors' own channels" }
+  },
+  "channels": [
+    { "handle": "laservisionbd", "name": "Laser Vision", "row": "yt-bn", "lang": "bn", "minMinutes": 60 },
+    { "handle": "RTVDrama", "name": "RTV Drama", "row": "yt-bn", "lang": "bn", "minMinutes": 25 },
+    { "handle": "rajshri", "name": "Rajshri", "row": "yt-hi", "lang": "hi", "minMinutes": 70 },
+    { "handle": "shemaroo", "name": "Shemaroo", "row": "yt-hi", "lang": "hi", "minMinutes": 70 },
+    { "handle": "GoldminesBollywood", "name": "Goldmines", "row": "yt-hi", "lang": "hi", "minMinutes": 70 },
+    { "handle": "UltraBollywood", "name": "Ultra Bollywood", "row": "yt-hi", "lang": "hi", "minMinutes": 70 },
+    { "handle": "NHStudioz", "name": "NH Studioz", "row": "yt-hi", "lang": "hi", "minMinutes": 70 },
+    { "handle": "Popcornflix", "name": "Popcornflix", "row": "yt-en", "lang": "en", "minMinutes": 70 }
+  ]
+}

@@ -10,6 +10,8 @@ const BROWSE_CATS = ['entertainment', 'movies', 'music', 'kids', 'news', 'sports
 const canHover = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const PORTFOLIO = 'https://nizam-chy.web.app';
+/** Featured live-TV rows that have a matching row on the Movies & series page. */
+const MOVIE_ROW: Record<string, string> = { bollywood: 'm-hi', hollywood: 'm-popular', bangladesh: 'm-bd' };
 const hm = (minute: number) => new Date(minute * 60000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 // ---------- tiles ----------
@@ -511,6 +513,7 @@ export default function App({ base }: { base: string }) {
           <div class="row-head">
             <h2 id={`h-${r.id}`}>{r.title}</h2>
             <p>{r.subtitle}</p>
+            {MOVIE_ROW[r.id] && <a class="link" href={`${base}movies/#${MOVIE_ROW[r.id]}`}>{MOVIE_ROW[r.id].startsWith('m-') ? 'Films' : 'Series'} to watch →</a>}
           </div>
           <div class="rail">
             {r.list.map((ch) => <Tile key={ch.id} {...tileProps(ch, { label: r.title, channels: r.list })} />)}
