@@ -198,7 +198,7 @@ function row(id, title, subtitle, filter, preferred, limit, bonus = () => 0) {
 const ENT = ['entertainment', 'movies', 'music', 'comedy', 'series', 'family'];
 // The page opens on the first channel of the first row, so this row is the front door: cartoons in a language
 // most visitors follow, in good quality, never geo-locked. The named ones win when they are on air.
-const CARTOON_FIRST = ['KartoonChannel.us', 'TinyPop.uk', 'MrBeanAnimated.uk', 'MoonbugKids.uk', 'EpicKids.in'];
+const CARTOON_FIRST = ['EpicKids.in', 'KartoonChannel.us', 'TinyPop.uk', 'MrBeanAnimated.uk', 'MoonbugKids.uk'];
 const featured = [
   row('cartoons', 'Cartoons and animation', 'Kids and family favourites, in HD',
     (c) => has(c, ['animation', 'kids']) && c.langs.some((l) => ['eng', 'hin', 'ben'].includes(l))
