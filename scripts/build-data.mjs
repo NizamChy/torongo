@@ -196,7 +196,14 @@ function row(id, title, subtitle, filter, preferred, limit, bonus = () => 0) {
   return { id, title, subtitle, channels: picked.map(tuple) };
 }
 const ENT = ['entertainment', 'movies', 'music', 'comedy', 'series', 'family'];
+// The page opens on the first channel of the first row, so this row is the front door: cartoons in a language
+// most visitors follow, in good quality, never geo-locked. The named ones win when they are on air.
+const CARTOON_FIRST = ['KartoonChannel.us', 'TinyPop.uk', 'MrBeanAnimated.uk', 'MoonbugKids.uk', 'EpicKids.in'];
 const featured = [
+  row('cartoons', 'Cartoons and animation', 'Kids and family favourites, in HD',
+    (c) => has(c, ['animation', 'kids']) && c.langs.some((l) => ['eng', 'hin', 'ben'].includes(l))
+      && qualityRank(c.quality) >= 720 && !(c.flags & 1) && !(c.flags & 2),
+    ['animation', 'kids'], 30, (c) => (CARTOON_FIRST.includes(c.id) ? 5000 - CARTOON_FIRST.indexOf(c.id) * 100 : 0) + (qualityRank(c.quality) >= 1080 ? 400 : 0)),
   row('bollywood', 'Bollywood', 'Hindi movies, music and shows',
     (c) => c.country === 'IN' && c.langs.includes('hin') && has(c, ENT), ['movies', 'entertainment'], 40),
   row('hollywood', 'Hollywood', 'American movies and series',
