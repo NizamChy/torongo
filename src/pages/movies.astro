@@ -1,0 +1,27 @@
+---
+import Movies from '../components/Movies';
+import '../styles/global.css';
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+---
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Movies and series | Torongo</title>
+    <meta name="description" content="Find out what to watch: trending and classic movies and series from around the world, with trailers and where to stream them in Bangladesh. Plus free classic films you can watch right here." />
+    <meta name="theme-color" content="#1A1740" />
+    <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
+    <link rel="manifest" href={`${base}manifest.webmanifest`} />
+    <link rel="apple-touch-icon" href={`${base}apple-touch-icon.png`} />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Unbounded:wght@500;700&display=swap" rel="stylesheet" />
+    <link rel="preconnect" href="https://image.tmdb.org" />
+    <link rel="preload" href={`${base}data/movies/home.json`} as="fetch" crossorigin />
+  </head>
+  <body>
+    <Movies client:load base={base} />
+    <noscript><p class="noscript">Torongo needs JavaScript to browse movies and series.</p></noscript>
+  </body>
+</html>

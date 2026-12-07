@@ -8,7 +8,8 @@
     "build": "astro build",
     "preview": "astro preview",
     "data": "node scripts/build-data.mjs",
-    "data:quick": "node scripts/build-data.mjs --no-check"
+    "data:quick": "node scripts/build-data.mjs --no-check",
+    "movies": "node scripts/build-movies.mjs"
   },
   "dependencies": {
     "@astrojs/preact": "^6.1.6",

@@ -39,6 +39,16 @@ It also adds:
 
 GitHub Actions re-checks every stream daily and redeploys to GitHub Pages.
 
+## Movies and series
+
+`/movies/` is a discovery page, not a player. Nothing is hosted or pirated:
+
+- **Catalogue** (trending, popular, classics, genres, Bangla / Hindi / Korean rows, trailers, where to stream in Bangladesh, India, the US and the UK) comes from [TMDB](https://www.themoviedb.org) and JustWatch, fetched at build time into small static files. The token never reaches the browser.
+- **Free to watch here** are old films from the [Internet Archive](https://archive.org/details/feature_films), played in its own embed.
+- **My list** is saved in the browser.
+
+`npm run movies` builds it. Set `TMDB_TOKEN` (a free TMDB read access token) in the environment, a local `.env`, or as a GitHub Actions secret. Without it only the free films are listed.
+
 ## Keyboard
 
 | Key | Action |
@@ -55,6 +65,7 @@ GitHub Actions re-checks every stream daily and redeploys to GitHub Pages.
 npm install
 npm run data        # fetch + health-check every stream (~10 min)
 npm run data:quick  # rebuild from the last check results
+npm run movies      # movies and series (needs TMDB_TOKEN for the full catalogue)
 npm run dev
 ```
 

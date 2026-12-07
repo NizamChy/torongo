@@ -34,6 +34,7 @@ jobs:
             node_modules/.cache/torongo-status.json
             node_modules/.cache/torongo-youtube.json
             node_modules/.cache/torongo-wikidata.json
+            node_modules/.cache/torongo-tmdb.json
           key: data-cache-${{ github.run_id }}
           restore-keys: data-cache-
       - name: Build channel data
@@ -43,6 +44,10 @@ jobs:
           else
             npm run data
           fi
+      - name: Build movie and series data
+        run: npm run movies
+        env:
+          TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }} # optional: without it only the free films are listed
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:

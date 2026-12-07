@@ -394,6 +394,10 @@ export default function App({ base }: { base: string }) {
           <span class="brand-word">Torongo</span>
           <span class="brand-bn" lang="bn">তরঙ্গ</span>
         </a>
+        <nav class="nav" aria-label="Sections">
+          <a href={base} aria-current="page">Live TV</a>
+          <a href={`${base}movies/`}>Movies &amp; series</a>
+        </nav>
         <label class="search">
           <span class="sr">Search channels</span>
           <input type="search" placeholder="Search channels or countries" value={query}

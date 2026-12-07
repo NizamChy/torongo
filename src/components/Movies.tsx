@@ -1,0 +1,271 @@
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import {
+  KIND_LABEL, REGIONS, archiveEmbed, archivePage, decode, fold, loadDetail, poster, runtimeText, store,
+  type Detail, type Home, type Title,
+} from '../lib/movies';
+
+const PAGE = 48;
+type Filter = 'all' | 'movies' | 'series' | 'free';
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: 'all', label: 'Everything' }, { id: 'movies', label: 'Movies' }, { id: 'series', label: 'Series' }, { id: 'free', label: 'Free to watch here' },
+];
+const matches = (f: Filter, kind: number) => f === 'all' || (f === 'movies' && kind === 0) || (f === 'series' && kind === 1) || (f === 'free' && kind === 2);
+
+// ---------- cards ----------
+function Poster({ t, width = 342 }: { t: Title; width?: 185 | 342 | 500 }) {
+  const [broken, setBroken] = useState(false);
+  const src = poster(t, width);
+  if (!src || broken) return <span class="poster-fallback" aria-hidden="true">{t.title.slice(0, 2)}</span>;
+  return <img src={src} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onError={() => setBroken(true)} />;
+}
+
+function Card({ t, onOpen }: { t: Title; onOpen: (t: Title) => void }) {
+  return (
+    <button class="card" onClick={() => onOpen(t)}>
+      <span class="poster"><Poster t={t} /></span>
+      <span class="tile-name">{t.title}</span>
+      <span class="tile-meta">
+        {t.year > 0 && <span>{t.year}</span>}
+        {t.rating > 0 && <span class="rate" title="TMDB rating out of 10">★ {(t.rating / 10).toFixed(1)}</span>}
+        {t.kind === 2 && <span class="tag free-tag">Free</span>}
+      </span>
+    </button>
+  );
+}
+
+// ---------- detail ----------
+interface DetailProps {
+  base: string; title: Title; region: string; saved: boolean;
+  onRegion: (r: string) => void; onSave: () => void; onClose: () => void;
+}
+function DetailDialog({ base, title: t, region, saved, onRegion, onSave, onClose }: DetailProps) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [detail, setDetail] = useState<Detail | null | undefined>(undefined);
+  const [trailer, setTrailer] = useState(false);
+
+  useEffect(() => {
+    const d = ref.current!;
+    if (!d.open) d.showModal();
+    return () => { if (d.open) d.close(); };
+  }, []);
+  useEffect(() => {
+    setDetail(undefined); setTrailer(false);
+    let gone = false;
+    loadDetail(base, t).then((d) => !gone && setDetail(d));
+    return () => { gone = true; };
+  }, [t.key]);
+
+  const where = detail?.where[region];
+  const groups = where ? [['Stream', where.stream], ['Rent', where.rent], ['Buy', where.buy]].filter(([, l]) => (l as string[]).length) as [string, string[]][] : [];
+  const regionName = REGIONS.find((r) => r.code === region)?.name ?? region;
+  const facts = [KIND_LABEL[t.kind], t.year || '', detail ? runtimeText(detail, t.kind) : '', t.rating ? `★ ${(t.rating / 10).toFixed(1)}` : ''].filter(Boolean);
+
+  return (
+    <dialog ref={ref} class="sheet" aria-labelledby="sheet-title" onClose={onClose}
+      onClick={(e) => { if (e.target === ref.current) ref.current!.close(); }}>
+      <button class="sheet-close" onClick={() => ref.current!.close()} aria-label="Close">×</button>
+      <div class="sheet-body">
+        {t.kind === 2 ? (
+          <div class="sheet-video">
+            <iframe src={archiveEmbed(t.id)} title={`${t.title}, from the Internet Archive`} allowFullScreen
+              allow="fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" />
+          </div>
+        ) : trailer && detail?.trailer ? (
+          <div class="sheet-video">
+            <iframe src={`https://www.youtube-nocookie.com/embed/${detail.trailer}?autoplay=1&rel=0`} title={`${t.title} trailer`}
+              allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerpolicy="strict-origin-when-cross-origin" />
+          </div>
+        ) : (
+          <div class="sheet-poster"><span class="poster"><Poster t={t} width={500} /></span></div>
+        )}
+
+        <div class="sheet-text">
+          <h2 id="sheet-title">{t.title}</h2>
+          <p class="facts">{facts.map((f, i) => <span key={i}>{f}</span>)}</p>
+          {t.genres.length > 0 && <p class="genres">{t.genres.map((g) => <span class="tag" key={g}>{g}</span>)}</p>}
+          {detail?.tagline && <p class="tagline">{detail.tagline}</p>}
+          {detail === undefined && t.kind !== 2 && <p class="muted">Loading…</p>}
+          {detail?.about && <p class="about">{detail.about}</p>}
+          {detail && detail.by.length > 0 && <p class="credit-line"><span>{t.kind === 0 ? 'Directed by' : 'Created by'}</span> {detail.by.join(', ')}</p>}
+          {detail && detail.cast.length > 0 && <p class="credit-line"><span>Starring</span> {detail.cast.join(', ')}</p>}
+          {t.kind === 2 && <p class="muted">An old film from the Internet Archive, played from there. If it doesn't start, <a href={archivePage(t.id)} rel="noopener" target="_blank">open it on archive.org</a>.</p>}
+
+          <div class="sheet-actions">
+            {t.kind !== 2 && detail?.trailer && !trailer && <button class="btn" onClick={() => setTrailer(true)}>▶ Watch trailer</button>}
+            <button class={`btn ghost${saved ? ' is-on' : ''}`} onClick={onSave} aria-pressed={saved}>{saved ? '★ In your list' : '☆ Add to my list'}</button>
+          </div>
+
+          {t.kind !== 2 && detail && (
+            <section class="where" aria-labelledby="where-h">
+              <div class="where-head">
+                <h3 id="where-h">Where to watch</h3>
+                <label class="where-region">
+                  <span class="sr">Country</span>
+                  <select value={region} onChange={(e) => onRegion((e.target as HTMLSelectElement).value)}>
+                    {REGIONS.map((r) => <option value={r.code}>{r.name}</option>)}
+                  </select>
+                </label>
+              </div>
+              {groups.length ? (
+                <>
+                  {groups.map(([label, list]) => (
+                    <p class="provider-line" key={label}><span>{label}</span> {list.join(', ')}</p>
+                  ))}
+                  {where?.link && <p class="muted"><a href={where.link} rel="noopener" target="_blank">See every option in {regionName}</a></p>}
+                </>
+              ) : (
+                <p class="muted">Not listed on a streaming service in {regionName} right now.</p>
+              )}
+              <p class="muted small">Streaming data from JustWatch, through TMDB. It changes often.</p>
+            </section>
+          )}
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+// ---------- page ----------
+export default function Movies({ base }: { base: string }) {
+  const [home, setHome] = useState<Home | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [query, setQuery] = useState('');
+  const [shown, setShown] = useState(PAGE);
+  const [list, setList] = useState<Title[]>([]);
+  const [region, setRegion] = useState('BD');
+  const [open, setOpen] = useState<Title | null>(null);
+
+  useEffect(() => {
+    fetch(`${base}data/movies/home.json`).then((r) => { if (!r.ok) throw 0; return r.json(); }).then(setHome).catch(() => setFailed(true));
+    setList(store.list());
+    setRegion(store.region());
+  }, []);
+
+  const titles = useMemo(() => home?.items.map((t) => decode(t, home.genres)) ?? [], [home]);
+  const byKey = useMemo(() => new Map(titles.map((t) => [t.key, t])), [titles]);
+
+  // A title opens from the address (#m550), so a link to it can be shared.
+  useEffect(() => {
+    if (!titles.length) return;
+    const fromHash = () => setOpen(byKey.get(location.hash.slice(1)) ?? null);
+    fromHash();
+    addEventListener('hashchange', fromHash);
+    return () => removeEventListener('hashchange', fromHash);
+  }, [byKey]);
+
+  const openTitle = (t: Title) => { history.pushState(null, '', `#${t.key}`); setOpen(t); };
+  const closeTitle = () => {
+    setOpen(null);
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  };
+
+  const inList = (t: Title) => list.some((x) => x.key === t.key);
+  const toggleSave = (t: Title) => {
+    const next = inList(t) ? list.filter((x) => x.key !== t.key) : [t, ...list];
+    setList(next); store.saveList(next);
+  };
+
+  const q = fold(query.trim());
+  const results = useMemo(() => {
+    if (!q) return [];
+    return titles.filter((t) => matches(filter, t.kind) && fold(t.title).includes(q))
+      .sort((a, b) => Number(fold(b.title).startsWith(q)) - Number(fold(a.title).startsWith(q)) || b.rating - a.rating);
+  }, [q, filter, titles]);
+  useEffect(() => setShown(PAGE), [q, filter]);
+
+  const rows = useMemo(() => home?.rows.filter((r) => matches(filter, r.kind)) ?? [], [home, filter]);
+  const myList = list.filter((t) => matches(filter, t.kind));
+
+  if (failed) {
+    return <main class="fatal"><h1>Torongo</h1><p>The movie list didn't load. Check your connection, then reload the page.</p><button class="btn" onClick={() => location.reload()}>Reload</button></main>;
+  }
+
+  return (
+    <>
+      <header class="top">
+        <a class="brand" href={base} aria-label="Torongo home">
+          <svg viewBox="0 0 64 32" aria-hidden="true"><path d="M2 18c6 0 6-12 12-12s6 20 12 20 6-20 12-20 6 12 12 12 6-6 12-6" /></svg>
+          <span class="brand-word">Torongo</span>
+          <span class="brand-bn" lang="bn">তরঙ্গ</span>
+        </a>
+        <nav class="nav" aria-label="Sections">
+          <a href={base}>Live TV</a>
+          <a href={`${base}movies/`} aria-current="page">Movies &amp; series</a>
+        </nav>
+        <label class="search">
+          <span class="sr">Search movies and series</span>
+          <input type="search" placeholder="Search movies and series" value={query}
+            onInput={(e) => setQuery((e.target as HTMLInputElement).value)} />
+        </label>
+      </header>
+
+      <main class="movies">
+        <div class="movies-intro">
+          <h1>Movies &amp; series</h1>
+          <p>Find what to watch, see the trailer, and learn where to stream it. Old classics play free, right here.</p>
+          <div class="chips" role="group" aria-label="Show">
+            {FILTERS.map((f) => (
+              <button key={f.id} class={`chip${filter === f.id ? ' is-on' : ''}`} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label}</button>
+            ))}
+          </div>
+        </div>
+
+        {!home ? (
+          <p class="empty">Loading…</p>
+        ) : q ? (
+          <section class="browse results" aria-label="Search results">
+            {results.length === 0 ? (
+              <div class="empty">
+                <p>Nothing matches “{query.trim()}”{filter !== 'all' ? ' in this filter' : ''}.</p>
+                {filter !== 'all' && <button class="btn" onClick={() => setFilter('all')}>Search everything</button>}
+              </div>
+            ) : (
+              <>
+                <p class="count" aria-live="polite">{results.length.toLocaleString()} {results.length === 1 ? 'title' : 'titles'}</p>
+                <div class="grid posters">
+                  {results.slice(0, shown).map((t) => <Card key={t.key} t={t} onOpen={openTitle} />)}
+                </div>
+                {shown < results.length && <button class="btn more" onClick={() => setShown((s) => s + PAGE)}>Show more</button>}
+              </>
+            )}
+          </section>
+        ) : (
+          <>
+            {!home.tmdb && (
+              <p class="notice-line">The full movie and series catalogue isn't switched on yet. Until then, here are the free classics.</p>
+            )}
+            {myList.length > 0 && (
+              <section class="row personal" aria-labelledby="h-list">
+                <div class="row-head"><h2 id="h-list">My list</h2><p>Saved on this device</p></div>
+                <div class="rail posters">{myList.map((t) => <Card key={t.key} t={t} onOpen={openTitle} />)}</div>
+              </section>
+            )}
+            {rows.length === 0 && <p class="empty">Nothing in this filter yet.</p>}
+            {rows.map((r) => (
+              <section class="row" key={r.id} aria-labelledby={`h-${r.id}`}>
+                <div class="row-head"><h2 id={`h-${r.id}`}>{r.title}</h2>{r.subtitle && <p>{r.subtitle}</p>}</div>
+                <div class="rail posters">
+                  {r.items.map((i) => <Card key={titles[i].key} t={titles[i]} onOpen={openTitle} />)}
+                </div>
+              </section>
+            ))}
+          </>
+        )}
+      </main>
+
+      {open && (
+        <DetailDialog base={base} title={open} region={region} saved={inList(open)}
+          onRegion={(r) => { setRegion(r); store.saveRegion(r); }}
+          onSave={() => toggleSave(open)} onClose={closeTitle} />
+      )}
+
+      <footer class="foot">
+        <div class="foot-notes">
+          <p>Torongo doesn't host any movie or series. Posters, descriptions, trailers and streaming availability come from <a href="https://www.themoviedb.org" rel="noopener">TMDB</a> and <a href="https://www.justwatch.com" rel="noopener">JustWatch</a>. This product uses the TMDB API but is not endorsed or certified by TMDB. Free films are played from the <a href="https://archive.org/details/feature_films" rel="noopener">Internet Archive</a>.</p>
+          <p>Someone who wants a free film removed can <a href="https://github.com/NizamChy/torongo/issues/new" rel="noopener">open an issue</a>. {home && <>List updated {new Date(home.updated).toLocaleDateString()}.</>}</p>
+        </div>
+      </footer>
+    </>
+  );
+}
