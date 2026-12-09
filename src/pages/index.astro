@@ -9,6 +9,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
   <head>
     <meta charset="utf-8" />
     <Canonical />
+    <script is:inline>document.documentElement.dataset.tune = 'wave'; try { if (localStorage.getItem('torongo:tune') === 'static') document.documentElement.dataset.tune = 'static'; } catch (e) {}</script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Torongo: live TV from around the world</title>
     <meta name="description" content="Watch thousands of free, official live TV channels from every country. Bollywood, Hollywood, Bangladesh and more, right in your browser." />

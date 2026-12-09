@@ -367,3 +367,39 @@ section[aria-labelledby] { scroll-margin-top: 12px; }
 .jump-trigger svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .jump-pop { top: calc(100% + 8px); bottom: auto; z-index: 60; }
 .jump-pop.is-up { top: auto; bottom: calc(100% + 8px); }
+
+/* Wide screens: the Jump to menu and the filters sit in the empty space on the right of the intro */
+@media (min-width: 1000px) {
+  .movies-intro { grid-template-columns: minmax(0, 1fr) auto; column-gap: 40px; align-items: start; }
+  .movies-intro > h1, .movies-intro > p, .movies-intro > .link { grid-column: 1; }
+  .movies-intro > .jump-menu { grid-column: 2; grid-row: 1; margin: 0; justify-self: end; align-self: center; }
+  .movies-intro > .chips { grid-column: 2; grid-row: 2 / span 2; margin: 0; justify-self: end; align-self: start; justify-content: flex-end; max-width: 640px; }
+}
+
+/* Torongo wave: the other look for a channel change (the Static / Torongo switch).
+   <html data-tune="wave"> is set before the page paints, so there is no flash of static. Flat, no glow. */
+.tune-logo { display: none; }
+html[data-tune="wave"] .stage .static { background: var(--deep); animation: static-out 0.9s ease-out forwards; }
+html[data-tune="wave"] .stage.is-tuning .static { animation: none; opacity: 1; }
+html[data-tune="wave"] .stage .tune-logo {
+  display: block; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: clamp(56px, 18%, 150px); height: auto; overflow: visible; fill: none; stroke: var(--signal); stroke-width: 4; stroke-linecap: round;
+}
+html[data-tune="wave"] .stage .tune-logo path { stroke-dasharray: 100; animation: wave-draw 1.8s ease-in-out infinite; }
+@keyframes wave-draw { 0% { stroke-dashoffset: 100; } 55% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -100; } }
+
+/* Logo and the Static / Torongo switch, in the free space above the channel name */
+.now-brand { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin: 0 0 14px; }
+.now-logo { display: none; width: 72px; height: auto; fill: none; stroke: var(--signal); stroke-width: 4; stroke-linecap: round; }
+@media (min-width: 901px) {
+  .stage-wrap .now { align-self: stretch; display: flex; flex-direction: column; }
+  .now-brand { margin: 0 0 auto; padding: 34px 0 22px; }
+  .now-logo { display: block; }
+}
+.tune-pick { display: flex; }
+.tune-seg { display: inline-flex; padding: 2px; border-radius: 999px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); }
+.tune-seg button { padding: 4px 11px; border: 0; border-radius: 999px; background: transparent; color: var(--mute); font: inherit; font-size: 12px; cursor: pointer; }
+.tune-seg button[aria-pressed="true"] { background: var(--signal); color: var(--ink); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) {
+  html[data-tune="wave"] .stage .tune-logo path { animation: none; stroke-dasharray: none; }
+}

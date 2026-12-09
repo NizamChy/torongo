@@ -136,6 +136,15 @@ export default function App({ base }: { base: string }) {
   const [miniClosed, setMiniClosed] = useState(false);
   const [installEvent, setInstallEvent] = useState<any>(null);
   const [pipOn, setPipOn] = useState(false);
+  // How a channel change looks: the Torongo wave (the default), or old-TV static. Remembered on this device.
+  const [look, setLook] = useState<'static' | 'wave'>('wave');
+  useEffect(() => { try { if (localStorage.getItem('torongo:tune') === 'static') setLook('static'); } catch { /* storage blocked */ } }, []);
+  const chooseTune = (v: 'static' | 'wave') => {
+    setLook(v);
+    document.documentElement.dataset.tune = v; // the page reads this before it paints
+    try { localStorage.setItem('torongo:tune', v); } catch { /* storage blocked */ }
+    setOsd((n) => n + 1); // show it once, right now
+  };
   const [programmes, setProgrammes] = useState<Programme[] | undefined>();
   const [clock, setClock] = useState(() => Date.now());
   const shards = useRef(new Map<number, Promise<GuideShard>>());
@@ -420,7 +429,9 @@ export default function App({ base }: { base: string }) {
               <iframe ref={ytFrame} class="yt" src={ytSrc} title={`${current?.name ?? 'Channel'} live on YouTube`}
                 allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerpolicy="strict-origin-when-cross-origin" />
             )}
-            <div class="static" aria-hidden="true" key={osd} />
+            <div class="static" aria-hidden="true" key={osd}>
+              <svg class="tune-logo" viewBox="0 0 64 32"><path pathLength="100" d="M2 18c6 0 6-12 12-12s6 20 12 20 6-20 12-20 6 12 12 12 6-6 12-6" /></svg>
+            </div>
             {current && (
               <div class="osd" key={`o${osd}`} aria-live="polite">
                 <span class="osd-num">{pad(current.num)}</span>
@@ -449,6 +460,15 @@ export default function App({ base }: { base: string }) {
           </div>
         </div>
         <div class="now">
+          <div class="now-brand">
+            <svg class="now-logo" viewBox="0 0 64 32" aria-hidden="true"><path d="M2 18c6 0 6-12 12-12s6 20 12 20 6-20 12-20 6 12 12 12 6-6 12-6" /></svg>
+            <div class="tune-pick" role="group" aria-label="When the channel changes, show">
+              <div class="tune-seg">
+                <button type="button" aria-pressed={look === 'static'} onClick={() => chooseTune('static')}>Static</button>
+                <button type="button" aria-pressed={look === 'wave'} onClick={() => chooseTune('wave')}>Torongo</button>
+              </div>
+            </div>
+          </div>
           {current ? (
             <>
               <div class="now-title">
