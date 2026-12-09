@@ -303,3 +303,54 @@ html:hover { scrollbar-color: #6f69c4 var(--deep); }
   ::-webkit-scrollbar-thumb { background: #4a4590; border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
   ::-webkit-scrollbar-thumb:hover { background: #6f69c4; background-clip: padding-box; }
 }
+
+/* back to top and jump to a section: they appear at the bottom left when you scroll back up */
+section[aria-labelledby] { scroll-margin-top: 12px; }
+.dock {
+  position: fixed; z-index: 40; left: max(14px, env(safe-area-inset-left)); bottom: max(18px, env(safe-area-inset-bottom));
+  opacity: 0; visibility: hidden; transform: translateX(-14px);
+  transition: opacity .2s ease, transform .2s ease, visibility 0s linear .2s;
+}
+.dock.is-on { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+.dock-pill {
+  display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: 999px;
+  background: #24205af2; box-shadow: inset 0 0 0 1px var(--line), 0 14px 34px -10px #000c; backdrop-filter: blur(8px);
+}
+.dock-btn {
+  position: relative; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--paper); cursor: pointer; transition: background .15s, color .15s, transform .15s;
+}
+.dock-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.dock-top { background: var(--signal); color: var(--ink); }
+.dock-top:hover { background: #7fe3ee; }
+.dock-sections:hover, .dock-sections[aria-expanded="true"] { background: var(--line); }
+.dock-btn:active { transform: scale(.94); }
+.dock-tip {
+  position: absolute; left: calc(100% + 12px); top: 50%; transform: translate(-4px, -50%); white-space: nowrap; pointer-events: none;
+  padding: 5px 10px; border-radius: 8px; background: var(--deep); color: var(--paper); font-size: 13px; opacity: 0;
+  box-shadow: inset 0 0 0 1px var(--line); transition: opacity .15s, transform .15s;
+}
+@media (hover: hover) {
+  .dock-btn:hover .dock-tip, .dock-btn:focus-visible .dock-tip { opacity: 1; transform: translate(0, -50%); }
+}
+.dock-menu {
+  position: absolute; left: 0; bottom: calc(100% + 12px); width: min(300px, calc(100vw - 28px)); max-height: min(60vh, 460px);
+  display: flex; flex-direction: column; border-radius: 16px; background: #1d1a4cf7; backdrop-filter: blur(10px);
+  box-shadow: inset 0 0 0 1px var(--line), 0 24px 60px -16px #000d; overflow: hidden; animation: dock-in .16s ease;
+}
+.dock-menu-title { margin: 0; padding: 12px 16px 6px; font: 600 12px/1 var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+.dock-menu ul { list-style: none; margin: 0; padding: 4px 6px 8px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.dock-group { padding: 12px 10px 4px; font-size: 12px; color: var(--signal); letter-spacing: .04em; }
+.dock-item {
+  display: block; width: 100%; padding: 9px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--paper);
+  text-align: left; cursor: pointer; font-size: 15px; line-height: 1.3;
+}
+.dock-item:hover { background: var(--line); }
+.dock-item[aria-current="true"] { box-shadow: inset 3px 0 0 var(--signal); background: #3a357755; font-weight: 600; }
+.dock-none { padding: 12px 10px; color: var(--mute); }
+@keyframes dock-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) {
+  .dock, .dock.is-on { transition: none; transform: none; }
+  .dock-menu { animation: none; }
+  .dock-btn, .dock-tip { transition: none; }
+}

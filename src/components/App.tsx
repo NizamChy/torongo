@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'preact/hooks';
+import JumpDock from './JumpDock';
 import {
   decode, isYouTube, nowNext, pad, refresh, shardOf, store,
   type Channel, type GuideShard, type Lineup, type Meta, type Programme, type Tuple, type WorldMap,
@@ -578,6 +579,7 @@ export default function App({ base }: { base: string }) {
           <p>A broadcaster who wants a link removed can <a href="https://github.com/NizamChy/torongo/issues/new" rel="noopener">open an issue</a>. Source code on <a href="https://github.com/NizamChy/torongo" rel="noopener">GitHub</a>. {meta && <>List updated {new Date(meta.updated).toLocaleDateString()}.</>}</p>
         </div>
       </footer>
+      <JumpDock />
     </>
   );
 }

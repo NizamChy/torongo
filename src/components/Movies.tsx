@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import JumpDock from './JumpDock';
 import {
   KIND_LABEL, REGIONS, decode, fold, loadDetail, poster, runtimeText, store, youtubeEmbed, youtubePage,
   type Detail, type Home, type Kind, type Title,
@@ -292,14 +293,15 @@ export default function Movies({ base }: { base: string }) {
               <p class="notice-line">The full movie and series catalogue isn't switched on yet. Until then, here are the free full movies.</p>
             )}
             {myList.length > 0 && (
-              <section class="row personal" aria-labelledby="h-list">
+              <section class="row personal" aria-labelledby="h-list" data-jump-group="Yours">
                 <div class="row-head"><h2 id="h-list">My list</h2><p>Saved on this device</p></div>
                 <div class="rail posters">{myList.map((t) => <Card key={t.key} t={t} onOpen={openTitle} />)}</div>
               </section>
             )}
             {rows.length === 0 && <p class="empty">Nothing in this filter yet.</p>}
             {rows.map((r) => (
-              <section class="row" key={r.id} id={`row-${r.id}`} aria-labelledby={`h-${r.id}`}>
+              <section class="row" key={r.id} id={`row-${r.id}`} aria-labelledby={`h-${r.id}`}
+                data-jump-group={r.kind === 3 ? 'Free on YouTube' : r.kind === 1 ? 'Series' : 'Movies'}>
                 <div class="row-head"><h2 id={`h-${r.id}`}>{r.title}</h2>{r.subtitle && <p>{r.subtitle}</p>}</div>
                 <div class={`rail posters${r.kind === 3 ? ' wides' : ''}`}>
                   {r.items.map((i) => <Card key={titles[i].key} t={titles[i]} onOpen={openTitle} />)}
@@ -308,7 +310,7 @@ export default function Movies({ base }: { base: string }) {
             ))}
 
             {filter === 'all' && (
-              <section class="row" aria-labelledby="h-ott">
+              <section class="row" aria-labelledby="h-ott" data-jump-group="More">
                 <div class="row-head"><h2 id="h-ott">Bangladeshi OTT apps</h2><p>Their films and series play on their own sites; some titles are free with an account</p></div>
                 <div class="chips">
                   {OTT.map((o) => <a key={o.name} class="chip ott" href={o.url} target="_blank" rel="noopener noreferrer" aria-label={`${o.name} (opens in a new tab)`}><img src={`${base}ott/${o.icon}.png`} alt="" width="20" height="20" loading="lazy" />{o.name} ↗</a>)}
@@ -317,7 +319,7 @@ export default function Movies({ base }: { base: string }) {
             )}
 
             {home.tmdb && filter !== 'free' && (
-              <section class="browse" id="browse" aria-labelledby="h-browse">
+              <section class="browse" id="browse" aria-labelledby="h-browse" data-jump-group="More">
                 <div class="row-head"><h2 id="h-browse">Browse by genre and year</h2><p>Everything in the catalogue</p></div>
                 <div class="filters">
                   <label class="field"><span class="sr">Genre</span>
@@ -371,6 +373,7 @@ export default function Movies({ base }: { base: string }) {
           <p>Someone who wants a free movie removed can <a href="https://github.com/NizamChy/torongo/issues/new" rel="noopener">open an issue</a>. {home && <>List updated {new Date(home.updated).toLocaleDateString()}.</>}</p>
         </div>
       </footer>
+      <JumpDock />
     </>
   );
 }
