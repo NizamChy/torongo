@@ -292,6 +292,15 @@ export default function Movies({ base }: { base: string }) {
             {!home.tmdb && (
               <p class="notice-line">The full movie and series catalogue isn't switched on yet. Until then, here are the free full movies.</p>
             )}
+            {filter === 'all' && (
+              <section class="row" aria-labelledby="h-ott" data-jump-group="Apps">
+                <div class="row-head"><h2 id="h-ott">Bangladeshi OTT apps</h2><p>Their films and series play on their own sites; some titles are free with an account</p></div>
+                <div class="chips">
+                  {OTT.map((o) => <a key={o.name} class="chip ott" href={o.url} target="_blank" rel="noopener noreferrer" aria-label={`${o.name} (opens in a new tab)`}><img src={`${base}ott/${o.icon}.png`} alt="" width="20" height="20" loading="lazy" />{o.name} ↗</a>)}
+                </div>
+              </section>
+            )}
+
             {myList.length > 0 && (
               <section class="row personal" aria-labelledby="h-list" data-jump-group="Yours">
                 <div class="row-head"><h2 id="h-list">My list</h2><p>Saved on this device</p></div>
@@ -308,15 +317,6 @@ export default function Movies({ base }: { base: string }) {
                 </div>
               </section>
             ))}
-
-            {filter === 'all' && (
-              <section class="row" aria-labelledby="h-ott" data-jump-group="More">
-                <div class="row-head"><h2 id="h-ott">Bangladeshi OTT apps</h2><p>Their films and series play on their own sites; some titles are free with an account</p></div>
-                <div class="chips">
-                  {OTT.map((o) => <a key={o.name} class="chip ott" href={o.url} target="_blank" rel="noopener noreferrer" aria-label={`${o.name} (opens in a new tab)`}><img src={`${base}ott/${o.icon}.png`} alt="" width="20" height="20" loading="lazy" />{o.name} ↗</a>)}
-                </div>
-              </section>
-            )}
 
             {home.tmdb && filter !== 'free' && (
               <section class="browse" id="browse" aria-labelledby="h-browse" data-jump-group="More">
