@@ -135,11 +135,6 @@ export default function App({ base }: { base: string }) {
   const [miniClosed, setMiniClosed] = useState(false);
   const [installEvent, setInstallEvent] = useState<any>(null);
   const [pipOn, setPipOn] = useState(false);
-  // Picture size: "fill" crops the black bars; zoom magnifies (wheel, pinch, buttons) and drag pans.
-  const [fill, setFill] = useState(false);
-  const [zoom, setZoom] = useState({ z: 1, x: 0, y: 0 });
-  const pointers = useRef(new Map<number, { x: number; y: number }>());
-  const pinch = useRef(0);
   const [programmes, setProgrammes] = useState<Programme[] | undefined>();
   const [clock, setClock] = useState(() => Date.now());
   const shards = useRef(new Map<number, Promise<GuideShard>>());
@@ -336,54 +331,6 @@ export default function App({ base }: { base: string }) {
     setInstallEvent(null);
   };
 
-  const clampZoom = (z: number, x: number, y: number) => {
-    z = Math.min(4, Math.max(1, z));
-    const r = stage.current?.getBoundingClientRect();
-    const mx = r ? ((z - 1) * r.width) / 2 : 0;
-    const my = r ? ((z - 1) * r.height) / 2 : 0;
-    return z <= 1.01 ? { z: 1, x: 0, y: 0 } : { z, x: Math.min(mx, Math.max(-mx, x)), y: Math.min(my, Math.max(-my, y)) };
-  };
-  const zoomBy = (f: number) => setZoom((v) => clampZoom(v.z * f, v.x, v.y));
-  const resetView = () => { setZoom({ z: 1, x: 0, y: 0 }); setFill(false); };
-  useEffect(() => { setZoom({ z: 1, x: 0, y: 0 }); }, [current]);
-
-  // Wheel with Ctrl (a trackpad pinch) or in full screen zooms; plain wheel still scrolls the page.
-  useEffect(() => {
-    const el = stage.current;
-    if (!el) return;
-    const onWheel = (e: WheelEvent) => {
-      if (!(e.ctrlKey || document.fullscreenElement === el)) return;
-      e.preventDefault();
-      zoomBy(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002)));
-    };
-    el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
-  }, [stage.current]);
-
-  const onPtrDown = (e: PointerEvent) => {
-    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pointers.current.size === 2) {
-      const [a, b] = [...pointers.current.values()];
-      pinch.current = Math.hypot(a.x - b.x, a.y - b.y);
-    }
-  };
-  const onPtrMove = (e: PointerEvent) => {
-    const p = pointers.current.get(e.pointerId);
-    if (!p) return;
-    const dx = e.clientX - p.x, dy = e.clientY - p.y;
-    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pointers.current.size === 2) {
-      const [a, b] = [...pointers.current.values()];
-      const d = Math.hypot(a.x - b.x, a.y - b.y);
-      if (pinch.current) zoomBy(d / pinch.current);
-      pinch.current = d;
-    } else if (zoom.z > 1 && (dx || dy)) {
-      (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-      setZoom((v) => clampZoom(v.z, v.x + dx, v.y + dy));
-    }
-  };
-  const onPtrUp = (e: PointerEvent) => { pointers.current.delete(e.pointerId); pinch.current = 0; };
-
   // Remote control: arrows zap, digits jump to a channel number, M mutes, F full screen, P picture in picture.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -394,8 +341,6 @@ export default function App({ base }: { base: string }) {
       else if (e.key === 'm' || e.key === 'M') setMuted((m) => !m);
       else if (e.key === 'f' || e.key === 'F') stage.current?.requestFullscreen?.();
       else if (e.key === 'p' || e.key === 'P') togglePip();
-      else if (e.key === '+' || e.key === '=') zoomBy(1.25);
-      else if (e.key === '-' || e.key === '_') zoomBy(0.8);
       else if (/^\d$/.test(e.key)) { setWantAll(true); setDigits((d) => (d + e.key).slice(-4)); }
     };
     addEventListener('keydown', onKey);
@@ -468,10 +413,8 @@ export default function App({ base }: { base: string }) {
 
       <section class="stage-wrap" aria-label="Now playing">
         <div class="slot" ref={slot}>
-          <div class={`stage is-${state}${showMini ? ' is-mini' : ''}${yt ? ' has-yt' : ''}${fill ? ' is-fill' : ''}${zoom.z > 1 ? ' is-zoomed' : ''}`} ref={stage}
-            style={{ '--z': zoom.z, '--tx': `${zoom.x}px`, '--ty': `${zoom.y}px` }}
-            onPointerDown={onPtrDown} onPointerMove={onPtrMove} onPointerUp={onPtrUp} onPointerCancel={onPtrUp}>
-            <video ref={video} playsInline muted={muted} controls={state === 'playing' && !showMini && !yt && zoom.z <= 1} />
+          <div class={`stage is-${state}${showMini ? ' is-mini' : ''}${yt ? ' has-yt' : ''}`} ref={stage}>
+            <video ref={video} playsInline muted={muted} controls={state === 'playing' && !showMini && !yt} />
             {ytSrc && (
               <iframe ref={ytFrame} class="yt" src={ytSrc} title={`${current?.name ?? 'Channel'} live on YouTube`}
                 allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerpolicy="strict-origin-when-cross-origin" />
@@ -492,9 +435,6 @@ export default function App({ base }: { base: string }) {
             )}
             {muted && state === 'playing' && !showMini && (
               <button class="unmute" onClick={() => setMuted(false)}>Turn sound on</button>
-            )}
-            {zoom.z > 1 && !showMini && (
-              <button class="zoom-reset" onClick={resetView}>{Math.round(zoom.z * 100)}% · Reset</button>
             )}
             {pipOn && <p class="pip-note">Playing in picture-in-picture</p>}
             {showMini && (
@@ -547,13 +487,7 @@ export default function App({ base }: { base: string }) {
                   {isFav ? '★ Saved' : '☆ Save'}
                 </button>
                 {canPip && <button class="btn ghost" onClick={togglePip} aria-pressed={pipOn} disabled={state !== 'playing' || !!yt}>Pop out</button>}
-                <button class="btn ghost" onClick={() => stage.current?.requestFullscreen?.()} aria-label="Full screen">Full screen</button>
-                <button class="btn ghost" onClick={() => setFill((f) => !f)} aria-pressed={fill} disabled={!!yt} title="Fill the screen, trimming the black bars">Fill</button>
-                <span class="zoom-grp" role="group" aria-label="Zoom">
-                  <button class="btn ghost" onClick={() => zoomBy(0.8)} disabled={zoom.z <= 1} aria-label="Zoom out">−</button>
-                  <button class="btn ghost" onClick={() => zoomBy(1.25)} disabled={zoom.z >= 4} aria-label="Zoom in">+</button>
-                </span>
-                <span class="hint">↑ ↓ zap · type a number to jump · M mute · F full screen · + − zoom · P pop out</span>
+                <span class="hint">↑ ↓ zap · type a number to jump · M mute · F full screen · P pop out</span>
               </div>
             </>
           ) : (

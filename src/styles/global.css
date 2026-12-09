@@ -354,12 +354,3 @@ section[aria-labelledby] { scroll-margin-top: 12px; }
   .dock-menu { animation: none; }
   .dock-btn, .dock-tip { transition: none; }
 }
-
-/* Picture size: fill and zoom (Live TV) */
-.stage { touch-action: pan-y; }
-.stage.is-zoomed { touch-action: none; cursor: grab; }
-.stage.is-fill video { object-fit: cover; }
-.stage video, .stage .yt { transform: translate(var(--tx, 0), var(--ty, 0)) scale(var(--z, 1)); transform-origin: center; }
-.stage.is-mini video, .stage.is-mini .yt { transform: none; }
-.zoom-grp { display: inline-flex; gap: 6px; }
-.zoom-reset { position: absolute; right: 14px; top: 14px; z-index: 3; padding: 8px 14px; border-radius: 999px; border: 0; background: #000b; color: var(--paper); font-weight: 600; cursor: pointer; backdrop-filter: blur(6px); }
