@@ -8,7 +8,7 @@
 // on the 1st and 15th of each month (.github/workflows/curate.yml), commits the result and redeploys, so
 // new uploads reach the top of the Movies page by themselves.
 //
-// New videos are merged into the saved list; the oldest of a channel drop out once it holds PER_CHANNEL.
+// New videos are merged into the saved list; the oldest of a channel drop out once it holds PER_CHANNEL (80).
 // Only public, embeddable, not-age-restricted, not-live videos of at least the channel's minMinutes are kept,
 // and titles that look like trailers, clips, songs or shorts are skipped.
 
@@ -18,7 +18,7 @@ const HEADERS = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36',
   'Accept-Language': 'en', Cookie: 'CONSENT=YES+1; SOCS=CAI',
 };
-const PER_CHANNEL = 48;
+const PER_CHANNEL = 80;
 const API_PAGES = 2; // 2 x 50 newest uploads per channel
 const OUT = new URL('./youtube-videos.json', import.meta.url);
 /** Not a full movie or episode: clips, promos, songs, shorts. */
