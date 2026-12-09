@@ -146,12 +146,12 @@ function DetailDialog({ base, title: t, region, saved, onRegion, onSave, onClose
 // ---------- page ----------
 /** Services we only link to: their streams are protected, so they play on their own sites. */
 const OTT = [
-  { name: 'Chorki', url: 'https://www.chorki.net' },
-  { name: 'hoichoi', url: 'https://www.hoichoi.tv' },
-  { name: 'Bongo', url: 'https://bongobd.com' },
-  { name: 'Binge', url: 'https://binge.buzz' },
-  { name: 'Toffee', url: 'https://toffeelive.com' },
-  { name: 'Bioscope', url: 'https://www.bioscopeplus.com' },
+  { name: 'Chorki', url: 'https://www.chorki.net', icon: 'chorki.net' },
+  { name: 'hoichoi', url: 'https://www.hoichoi.tv', icon: 'hoichoi.tv' },
+  { name: 'Bongo', url: 'https://bongobd.com', icon: 'bongobd.com' },
+  { name: 'Binge', url: 'https://binge.buzz', icon: 'binge.buzz' },
+  { name: 'Toffee', url: 'https://toffeelive.com', icon: 'toffeelive.com' },
+  { name: 'Bioscope', url: 'https://www.bioscopeplus.com', icon: 'bioscopeplus.com' },
 ];
 
 export default function Movies({ base }: { base: string }) {
@@ -314,7 +314,7 @@ export default function Movies({ base }: { base: string }) {
               <section class="row" aria-labelledby="h-ott">
                 <div class="row-head"><h2 id="h-ott">Bangladeshi OTT apps</h2><p>Their films and series play on their own sites; some titles are free with an account</p></div>
                 <div class="chips">
-                  {OTT.map((o) => <a key={o.name} class="chip" href={o.url} target="_blank" rel="noopener noreferrer" aria-label={`${o.name} (opens in a new tab)`}>{o.name} ↗</a>)}
+                  {OTT.map((o) => <a key={o.name} class="chip ott" href={o.url} target="_blank" rel="noopener noreferrer" aria-label={`${o.name} (opens in a new tab)`}><img src={`${base}ott/${o.icon}.png`} alt="" width="20" height="20" loading="lazy" />{o.name} ↗</a>)}
                 </div>
               </section>
             )}
