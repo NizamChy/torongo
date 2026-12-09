@@ -51,6 +51,16 @@ jobs:
         env:
           TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }} # optional: without it only the YouTube full movies are listed
       - run: npm run build
+      - name: Build the same site for Cloudflare Pages (served from the root, not /torongo)
+        run: npx astro build --outDir dist-cf
+        env:
+          BASE: /
+          SITE: ${{ vars.CANONICAL_ORIGIN || 'https://torongo.pages.dev' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site-cloudflare
+          path: dist-cf
+          retention-days: 3
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
@@ -64,3 +74,23 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  cloudflare:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: site-cloudflare
+          path: dist-cf
+      - name: Deploy to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo 'Cloudflare secrets are not set, skipping.'; exit 0
+          fi
+          npx --yes wrangler@4 pages project create torongo --production-branch=main || true
+          npx --yes wrangler@4 pages deploy dist-cf --project-name=torongo --branch=main --commit-dirty=true
