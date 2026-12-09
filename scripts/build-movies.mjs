@@ -106,14 +106,63 @@ async function embeddable(id) {
   } catch { /* offline or throttled: don't decide */ }
   return hit ? hit.ok : true;
 }
-/** "Mayor Sahab Full Movie | Kamal Haasan" -> "Mayor Sahab" */
-function cleanTitle(t) {
-  const head = t.replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').split('|')[0];
-  const c = head
-    .replace(/[(]?full +(?:hd +|4k +)?(?:hindi +|bangla +|english +)?(?:hd +)?(?:movie|film|natok|drama)s?[)]?/gi, ' ')
-    .replace(/4k/gi, ' ')
-    .replace(/ {2,}/g, ' ').replace(/[ :-]+$/, '').trim();
-  return (c.length >= 3 ? c : head.trim()).slice(0, 80);
+// ---------- tidy YouTube titles ----------
+const unescapeHtml = (t) => t.replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"');
+const NOISE = /\b(full|hindi|bangla|english|dubbed|old|new|movies?|films?|4k|hd|comedy|action|thriller|drama|natok|web|series|watch|now)\b/gi;
+/** Nothing left once the usual filler words are gone: "Full Comedy Movie", "Old Movie Hindi Full". */
+const isJunk = (s) => s.replace(NOISE, ' ').replace(/[\s\-:–·|]+/g, ' ').trim().length < 2;
+/** A line that sells the film rather than names it: "Dharmendra's Thrilling Action Adventure". */
+const TAGLINE = /(special|thrilling|blockbuster|superhit|thriller|adventure|comedy|romantic|family film|action|film|movie|धमाकेदार|एक्शन|कॉमेडी|मूवी|फिल्म|वाली|जिसने|ब्लॉकबस्टर)/i;
+const EPISODE = /(?:ep(?:isode)?\.?\s*\d+|season\s*\d+|part\s*\d+(?:\s*of\s*\d+)?)/i;
+/** The part of the title that carries the film's name: "X Full Movie", "X Hindi Dubbed Movie", "X (2016)", "X 4K Movie". */
+const NAMED = /\bfull\b[^|]*\b(?:movie|film|natok|drama)s?\b|\b(?:hindi|bangla|english)(?:\s+dubbed)?\s+(?:full\s+)?(?:movie|film)s?\b|\([0-9]{4}\)|\b4k\s+(?:movie|film)\b/i;
+const LANG = '(?:(?:malayalam|tamil|telugu|kannada|punjabi|marathi|bhojpuri)\\s+)?';
+const TRIM = [
+  [/[(]?full +(?:hd +|4k +)?(?:hindi +|bangla +|english +)?(?:hd +)?(?:movie|film|natok|drama)s?[)]?/gi, ' '],
+  [/(\([0-9]{4}\)).*$/, '$1'], // "Aatank (1996) Full Hindi Movie" -> "Aatank (1996)"
+  [/\s+4k\s+(?:movie|film)\b.*$/i, ''], // "Diwana 4K Movie - Raj Kapoor" -> "Diwana"
+  [/\s+full\s+(?:[\w-]+\s+){0,3}?(?:movie|film|natok|drama)s?\b.*$/i, ''], // "Freddy Full Psychological Thriller Movie"
+  [new RegExp('\\s+' + LANG + '(?:hindi\\s+dubbed|hindi|bangla|english)\\s+(?:full\\s+)?(?:movie|film)s?\\b.*$', 'i'), ''],
+  [/\s+(?:(?:romantic|comedy|action|thriller|horror|family|crime|drama|south|special)\s+)+(?:movie|film)\b.*$/i, ''], // "Tanu Weds Manu Romantic Comedy Movie"
+  [/^.*[:：]\s*([A-Za-z][^:]*?)\s+movie\b.*$/i, '$1'], // "आदमी का बेटा: Sab Moh Maaya Hai Movie" -> "Sab Moh Maaya Hai"
+  [/\s+movie$/i, ''],
+  [/(?:\s+(?:hindi|bangla|english|dubbed|romantic|comedy|action|thriller|horror|south|special|full|old|new))+$/i, ''],
+  [/4k/gi, ' '],
+];
+function trimName(t) {
+  let out = t;
+  for (const [re, to] of TRIM) out = out.replace(re, to).trim();
+  return out.replace(/ {2,}/g, ' ').replace(/[ :-]+$/, '').trim();
+}
+const usable = (n) => n.length >= 2 && !isJunk(n);
+/** "Mayor Sahab Full Movie | Kamal Haasan" -> { name: "Mayor Sahab", rest: ["Kamal Haasan"] } */
+function parseTitle(raw) {
+  const segs = unescapeHtml(raw).split('|').map((x) => x.trim()).filter(Boolean);
+  let i = 0;
+  let name = '';
+  // 1. The part that says "Full Movie", "(2016)" and so on holds the name; taglines and cast sit around it.
+  const at = segs.slice(0, 3).findIndex((x) => NAMED.test(x) && usable(trimName(x)));
+  if (at >= 0) { i = at; name = trimName(segs[at]); }
+  else {
+    const head = segs[0] ?? '';
+    const dash = /^(.{20,}?)\s+-\s+(.{2,})$/.exec(head); // "X's Superhit Comedy Film - Golmaal"
+    if (dash && TAGLINE.test(dash[1]) && /'s\s/.test(dash[1])) name = trimName(dash[2]);
+    // "Comedy ki ulajhan! | Mere Husband Ki Biwi": a tagline first, then the name (not a cast list, not one actor's name).
+    else if (segs.length >= 2 && head.length >= 22 && TAGLINE.test(head) && !/collection|natok|serial/i.test(head)
+      && !/[,&]| - /.test(segs[1]) && usable(trimName(segs[1])) && (segs.length >= 3 || !/[ऀ-ॿ]/.test(segs[1]))) { i = 1; name = trimName(segs[1]); }
+    else name = trimName(head);
+    if (!usable(name)) name = head;
+  }
+  if (name.length > 60) name = name.slice(0, 59).replace(/\s+\S*$/, '').trimEnd() + '…';
+  return { name, rest: segs.slice(i + 1) };
+}
+const cleanTitle = (t) => parseTitle(t).name;
+/** Several videos share one name (episodes, collections): add the episode, or the first names after it. */
+function serialTitle(raw) {
+  const { name, rest } = parseTitle(raw);
+  const ep = rest.map((r) => EPISODE.exec(r)?.[0]).find(Boolean);
+  const extra = ep ? [ep] : rest.filter((r) => !isJunk(r) && !/^4k$/i.test(r) && r !== name).slice(0, 2);
+  return [name, ...extra].join(' · ').slice(0, 90);
 }
 async function youtubeRows() {
   const ok = await pool(ytVideos, 8, (v) => embeddable(v.id));
@@ -125,9 +174,9 @@ async function youtubeRows() {
     const picked = ytVideos.filter((v, i) => ok[i] && v.row === id).sort(newest);
     const clean = picked.map((v) => cleanTitle(v.title));
     const list = picked.map((v, i) => {
-      // Serials share one title across many videos: keep the part after the bar to tell them apart.
+      // Serials share one title across many videos: add the episode (or the first cast names) to tell them apart.
       const dup = clean.filter((c) => c === clean[i]).length > 1;
-      const title = dup ? v.title.replace(/&amp;/g, '&').split('|').slice(0, 3).join(' · ').slice(0, 90) : clean[i];
+      const title = dup ? serialTitle(v.title) : clean[i];
       // No rating for these: the rating slot holds the publish day (days since 1970) instead.
       const day = v.published ? Math.floor(Date.parse(v.published) / 864e5) : 0;
       const index = addItem([v.id, 3, title, v.published ? Number(v.published.slice(0, 4)) : 0, v.channel, day, [], v.lang]);
