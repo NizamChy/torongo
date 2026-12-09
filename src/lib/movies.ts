@@ -20,7 +20,7 @@ export interface Title {
   published?: number;
 }
 
-export const KIND_LABEL = { 0: 'Movie', 1: 'Series', 2: 'Free film', 3: 'Full movie' } as const;
+export const KIND_LABEL = { 0: 'Movie', 1: 'Series', 2: 'Film', 3: 'Full movie' } as const;
 export const REGIONS = [
   { code: 'IN', name: 'India' }, { code: 'BD', name: 'Bangladesh' },
   { code: 'US', name: 'United States' }, { code: 'GB', name: 'United Kingdom' },
@@ -36,16 +36,14 @@ export function decode(t: ItemTuple, genres: string[]): Title {
   return kind === 3 ? { ...base, rating: 0, published: rating > 0 ? rating * 864e5 : undefined } : base;
 }
 
-/** Poster URL at a given TMDB width; the Internet Archive thumbnail for free films; the video frame for YouTube. */
+/** Poster URL at a given TMDB width; the video frame for YouTube. */
 export function poster(t: Title, width: 185 | 342 | 500 = 342): string {
   if (t.kind === 3) return `https://i.ytimg.com/vi/${t.id}/hqdefault.jpg`;
-  return t.kind === 2 ? `https://archive.org/services/img/${t.id}` : t.image ? `${IMG}w${width}${t.image}` : '';
+  return t.image ? `${IMG}w${width}${t.image}` : '';
 }
 
-export const archiveEmbed = (id: string | number) => `https://archive.org/embed/${id}`;
 export const youtubeEmbed = (id: string | number) => `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`;
 export const youtubePage = (id: string | number) => `https://www.youtube.com/watch?v=${id}`;
-export const archivePage = (id: string | number) => `https://archive.org/details/${id}`;
 
 /** Lower case, accents stripped: what search compares. */
 export const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -64,7 +62,7 @@ export const store = {
   list(): Title[] {
     try {
       const v = JSON.parse(localStorage.getItem(LIST) ?? '[]');
-      return Array.isArray(v) ? v.filter((t) => t && t.key && t.title) : [];
+      return Array.isArray(v) ? v.filter((t) => t && t.key && t.title && t.kind !== 2) : [];
     } catch { return []; }
   },
   saveList(l: Title[]) { try { localStorage.setItem(LIST, JSON.stringify(l)); } catch { /* storage full or blocked */ } },

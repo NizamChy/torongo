@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
-  KIND_LABEL, REGIONS, archiveEmbed, archivePage, decode, fold, loadDetail, poster, runtimeText, store, youtubeEmbed, youtubePage,
+  KIND_LABEL, REGIONS, decode, fold, loadDetail, poster, runtimeText, store, youtubeEmbed, youtubePage,
   type Detail, type Home, type Kind, type Title,
 } from '../lib/movies';
 
 const PAGE = 48;
 type Filter = 'all' | 'movies' | 'series' | 'free';
 const FILTERS: { id: Filter; label: string }[] = [
-  { id: 'all', label: 'Everything' }, { id: 'movies', label: 'Movies' }, { id: 'series', label: 'Series' }, { id: 'free', label: 'Free to watch here' },
+  { id: 'all', label: 'Everything' }, { id: 'movies', label: 'Movies' }, { id: 'series', label: 'Series' }, { id: 'free', label: 'Free on YouTube' },
 ];
-const matches = (f: Filter, kind: number) => f === 'all' || (f === 'movies' && kind === 0) || (f === 'series' && kind === 1) || (f === 'free' && kind >= 2);
+const matches = (f: Filter, kind: number) => f === 'all' || (f === 'movies' && kind === 0) || (f === 'series' && kind === 1) || (f === 'free' && kind === 3);
 const SORTS = [{ id: 'pop', label: 'Most popular' }, { id: 'rating', label: 'Highest rated' }, { id: 'new', label: 'Newest' }, { id: 'az', label: 'A to Z' }] as const;
 type Sort = (typeof SORTS)[number]['id'];
 const DECADES = [2020, 2010, 2000, 1990, 1980, 1970, 1960, 0];
@@ -33,7 +33,7 @@ function Card({ t, onOpen }: { t: Title; onOpen: (t: Title) => void }) {
         {t.kind === 3 && <span>{t.image}</span>}
         {t.year > 0 && <span>{t.year}</span>}
         {t.rating > 0 && <span class="rate" title="TMDB rating out of 10">★ {(t.rating / 10).toFixed(1)}</span>}
-        {t.kind >= 2 && <span class="tag free-tag">Free</span>}
+        {t.kind === 3 && <span class="tag free-tag">Free</span>}
       </span>
     </button>
   );
@@ -75,12 +75,7 @@ function DetailDialog({ base, title: t, region, saved, onRegion, onSave, onClose
       onClick={(e) => { if (e.target === ref.current) ref.current!.close(); }}>
       <button class="sheet-close" onClick={() => ref.current!.close()} aria-label="Close">×</button>
       <div class="sheet-body">
-        {t.kind === 2 ? (
-          <div class="sheet-video">
-            <iframe src={archiveEmbed(t.id)} title={`${t.title}, from the Internet Archive`} allowFullScreen
-              allow="fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" />
-          </div>
-        ) : t.kind === 3 ? (
+        {t.kind === 3 ? (
           <div class="sheet-video">
             <iframe src={youtubeEmbed(t.id)} title={`${t.title}, on YouTube`} allowFullScreen
               allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" />
@@ -104,7 +99,6 @@ function DetailDialog({ base, title: t, region, saved, onRegion, onSave, onClose
           {detail && detail.by.length > 0 && <p class="credit-line"><span>{t.kind === 0 ? 'Directed by' : 'Created by'}</span> {detail.by.join(', ')}</p>}
           {detail && detail.cast.length > 0 && <p class="credit-line"><span>Starring</span> {detail.cast.join(', ')}</p>}
           {t.kind === 3 && <p class="muted">Free on the official {t.image} YouTube channel, with ads. If it doesn't start, <a href={youtubePage(t.id)} rel="noopener" target="_blank">open it on YouTube</a>.</p>}
-          {t.kind === 2 && <p class="muted">An old film from the Internet Archive, played from there. If it doesn't start, <a href={archivePage(t.id)} rel="noopener" target="_blank">open it on archive.org</a>.</p>}
 
           <div class="sheet-actions">
             {t.kind < 2 && detail?.trailer && !trailer && <button class="btn" onClick={() => setTrailer(true)}>▶ Watch trailer</button>}
@@ -261,7 +255,7 @@ export default function Movies({ base }: { base: string }) {
       <main class="movies">
         <div class="movies-intro">
           <h1>Movies &amp; series</h1>
-          <p>Find what to watch, see the trailer, and learn where to stream it. Old classics play free, right here.</p>
+          <p>Find what to watch, see the trailer, and learn where to stream it. Full movies that studios put on YouTube play free, right here.</p>
           {home?.tmdb && <a class="link" href="#browse">Browse by genre and year ↓</a>}
           <div class="chips" role="group" aria-label="Show">
             {FILTERS.map((f) => (
@@ -292,7 +286,7 @@ export default function Movies({ base }: { base: string }) {
         ) : (
           <>
             {!home.tmdb && (
-              <p class="notice-line">The full movie and series catalogue isn't switched on yet. Until then, here are the free classics.</p>
+              <p class="notice-line">The full movie and series catalogue isn't switched on yet. Until then, here are the free full movies.</p>
             )}
             {myList.length > 0 && (
               <section class="row personal" aria-labelledby="h-list">
@@ -370,8 +364,8 @@ export default function Movies({ base }: { base: string }) {
           <img src={`${base}tmdb-logo.svg`} alt="TMDB" width="95" height="41" loading="lazy" />
         </a>
         <div class="foot-notes">
-          <p>Torongo doesn't host any movie or series. Posters, descriptions, trailers and streaming availability come from <a href="https://www.themoviedb.org" rel="noopener">TMDB</a> and <a href="https://www.justwatch.com" rel="noopener">JustWatch</a>. This product uses the TMDB API but is not endorsed or certified by TMDB. Free films are played from the <a href="https://archive.org/details/feature_films" rel="noopener">Internet Archive</a>.</p>
-          <p>Someone who wants a free film removed can <a href="https://github.com/NizamChy/torongo/issues/new" rel="noopener">open an issue</a>. {home && <>List updated {new Date(home.updated).toLocaleDateString()}.</>}</p>
+          <p>Torongo doesn't host any movie or series. Posters, descriptions, trailers and streaming availability come from <a href="https://www.themoviedb.org" rel="noopener">TMDB</a> and <a href="https://www.justwatch.com" rel="noopener">JustWatch</a>. This product uses the TMDB API but is not endorsed or certified by TMDB. Free full movies play from the studios' own YouTube channels.</p>
+          <p>Someone who wants a free movie removed can <a href="https://github.com/NizamChy/torongo/issues/new" rel="noopener">open an issue</a>. {home && <>List updated {new Date(home.updated).toLocaleDateString()}.</>}</p>
         </div>
       </footer>
     </>

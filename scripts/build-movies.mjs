@@ -1,16 +1,16 @@
 // Builds the Movies & Series catalogue: public/data/movies/home.json + public/data/movies/details/<shard>.json
 //
 //   TMDB_TOKEN=... node scripts/build-movies.mjs   full build from TMDB (read access token or v3 API key)
-//   node scripts/build-movies.mjs                  no token: only the free-to-watch list from the Internet Archive
+//   node scripts/build-movies.mjs                  no token: only the free full movies from YouTube
 //
 // The token is read from the environment or from a .env file in the project root. It never reaches the browser:
 // everything the page needs is written to static JSON here.
 //
 // home.json:  { updated, genres: [name], items: [item], rows: [{ id, title, subtitle, kind, items: [index] }] }
 //   item: [id, kind, title, year, image, rating, genreIndexes, lang]
-//     kind: 0 movie, 1 series (TMDB), 2 free film (Internet Archive; id is the archive identifier),
+//     kind: 0 movie, 1 series (TMDB), 2 unused (was Internet Archive films, removed),
 //           3 full movie or drama on an official YouTube channel (id is the video id)
-//     image: TMDB poster path (kinds 0, 1); the channel name for kind 3; empty for kind 2
+//     image: TMDB poster path (kinds 0, 1); the channel name for kind 3
 //     rating: for kind 3 it is the day the video was published, in days since 1970
 //     rating: TMDB vote average x 10, as a whole number
 // details/<n>.json: { "<m|t><id>": detail } with shard n = id % SHARDS, loaded when a title is opened.
@@ -72,38 +72,6 @@ async function pool(items, limit, fn) {
   return out;
 }
 
-// ---------- the Internet Archive: films anyone may watch for free ----------
-const ADULT = /\b(sex|sexy|nude|nudist|naked|porn|erotic|xxx|adult|strip(tease)?|burlesque|hardcore|orgy|lust|bikini)\b/i;
-
-async function archiveFilms() {
-  const q = 'collection:feature_films AND mediatype:movies AND year:[1900 TO 1975]';
-  const url = new URL('https://archive.org/advancedsearch.php');
-  url.searchParams.set('q', q);
-  for (const f of ['identifier', 'title', 'year', 'downloads', 'language', 'subject']) url.searchParams.append('fl[]', f);
-  url.searchParams.append('sort[]', 'downloads desc');
-  url.searchParams.set('rows', '400');
-  url.searchParams.set('output', 'json');
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`archive.org: HTTP ${res.status}`);
-  const docs = (await res.json()).response.docs;
-  const seen = new Set();
-  const films = [];
-  for (const d of docs) {
-    const title = String(Array.isArray(d.title) ? d.title[0] : d.title || '').trim();
-    const subject = [].concat(d.subject ?? []).join(' ');
-    const year = Number(Array.isArray(d.year) ? d.year[0] : d.year) || 0;
-    const language = [].concat(d.language ?? []).join(' ');
-    if (!title || !year || ADULT.test(title) || ADULT.test(subject)) continue;
-    if (language && !/^(en|eng|english)/i.test(language.trim()) && !/english/i.test(language)) continue;
-    const key = title.toLowerCase().replace(/[^a-z0-9]+/g, '');
-    if (seen.has(key)) continue; // the archive often holds several uploads of one film
-    seen.add(key);
-    films.push({ id: d.identifier, title, year });
-    if (films.length >= 120) break;
-  }
-  return films;
-}
-
 // ---------- assemble ----------
 await mkdir(new URL('details/', OUT), { recursive: true });
 
@@ -118,12 +86,6 @@ function addItem(item) {
   if (!itemIndex.has(key)) itemIndex.set(key, items.push(item) - 1);
   return itemIndex.get(key);
 }
-
-console.log('Internet Archive: free films…');
-let free = [];
-try { free = await archiveFilms(); } catch (e) { console.warn(`  skipped: ${e.message}`); }
-console.log(`  ${free.length} films`);
-const freeRow = free.map((f) => addItem([f.id, 2, f.title, f.year, '', 0, [], 'en']));
 
 // ---------- full movies on official YouTube channels ----------
 // The list comes from scripts/youtube-videos.json (npm run curate:youtube). Here we only keep videos that
@@ -177,7 +139,7 @@ async function youtubeRows() {
 const afterFree = { items: items.length };
 let restored = false;
 if (!TOKEN) {
-  console.warn('No TMDB_TOKEN: writing the free-to-watch list only.');
+  console.warn('No TMDB_TOKEN: writing the YouTube full movies only.');
 } else try {
   const { genres: mg } = await tmdb('/genre/movie/list');
   const { genres: tg } = await tmdb('/genre/tv/list');
@@ -312,7 +274,7 @@ if (!TOKEN) {
     restored = true;
     console.warn('Kept the last complete movie data from the previous build.');
   } catch {
-    console.warn('No earlier build to fall back on: writing the free films only.');
+    console.warn('No earlier build to fall back on: writing the YouTube full movies only.');
     items.length = afterFree.items; rows.length = 0; genres.length = 0;
     itemIndex.clear();
     items.forEach((it, i) => itemIndex.set(`${it[1]}:${it[0]}`, i));
@@ -321,15 +283,8 @@ if (!TOKEN) {
 }
 if (restored) process.exit(0);
 
-// What people can press play on right here goes first: free films, then full movies from YouTube.
+// What people can press play on right here goes first: full movies from YouTube.
 rows.unshift(...await youtubeRows());
-if (freeRow.length) {
-  rows.unshift({
-    id: 'free', title: 'Free to watch here',
-    subtitle: 'Classic films from the Internet Archive, played right on this page', kind: 2, items: freeRow,
-  });
-}
-
 await writeFile(new URL('home.json', OUT), JSON.stringify({ updated: new Date().toISOString(), tmdb: !!TOKEN, genres, items, rows }));
 console.log(`Wrote ${items.length} titles in ${rows.length} rows.`);
 if (TOKEN) {

@@ -44,12 +44,11 @@ GitHub Actions re-checks every stream daily and redeploys to GitHub Pages.
 `/movies/` is a discovery page, not a player. Nothing is hosted or pirated:
 
 - **Catalogue** (trending, popular, classics, genres, Bangla / Hindi / Korean rows, trailers, where to stream in Bangladesh, India, the US and the UK) comes from [TMDB](https://www.themoviedb.org) and JustWatch, fetched at build time into small static files. The token never reaches the browser.
-- **Free to watch here** are old films from the [Internet Archive](https://archive.org/details/feature_films), played in its own embed.
 - **Full movies and dramas on YouTube** come from official channels (Laser Vision, RTV, Rajshri, Shemaroo, Goldmines and others) listed in `scripts/youtube-movies.json`. `npm run curate:youtube` reads their video lists into `scripts/youtube-videos.json` (run it now and then and commit the result); the daily build keeps only the videos YouTube still lets other sites embed.
 - **Browse by genre and year**, a **My list** saved in the browser, and where-to-watch for India, Bangladesh, the US and the UK (TMDB has no streaming data for Bangladesh, so India is the default).
 - If TMDB is down on build day, the site keeps the last complete data instead of going empty.
 
-`npm run movies` builds it. Set `TMDB_TOKEN` (a free TMDB read access token) in the environment, a local `.env`, or as a GitHub Actions secret. Without it only the free films are listed.
+`npm run movies` builds it. Set `TMDB_TOKEN` (a free TMDB read access token) in the environment, a local `.env`, or as a GitHub Actions secret. Without it only the YouTube full movies are listed.
 
 ## Keyboard
 
