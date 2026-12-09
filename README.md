@@ -3,7 +3,9 @@
 Live TV from around the world, in the browser. Torongo (তরঙ্গ, "wave") lists thousands of free, official
 live channels — Bollywood, Hollywood and Bangladesh first — and plays them straight from each broadcaster.
 
-**Live:** https://nizamchy.github.io/torongo/
+**Live:** https://torongo.pages.dev/
+
+**Old address:** https://nizamchy.github.io/torongo/ (GitHub Pages). It still works and sends you to the live address above.
 
 ## What it does
 
@@ -37,7 +39,7 @@ It also adds:
 - a TV guide from the free XMLTV files at [epgshare01](https://epgshare01.online), split into small files
 - world map shapes from [world-atlas](https://github.com/topojson/world-atlas), projected at build time
 
-GitHub Actions re-checks every stream daily and redeploys to GitHub Pages.
+GitHub Actions re-checks every stream daily and redeploys to Cloudflare Pages (the main address) and GitHub Pages (which redirects there).
 
 ## Movies and series
 

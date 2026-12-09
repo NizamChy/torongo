@@ -1,0 +1,21 @@
+---
+// One main address. REDIRECT_TO (set only for the GitHub Pages build) sends visitors of the old address
+// to the same page on the main one, keeping the path, query and #channel. Every build also names its
+// main address as the canonical link, so search engines index one copy.
+const target = (process.env.REDIRECT_TO ?? '').replace(/\/$/, '');
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const path = Astro.url.pathname.startsWith(base) ? Astro.url.pathname.slice(base.length) || '/' : Astro.url.pathname;
+const origin = target || (Astro.site ? Astro.site.origin : '');
+---
+{origin && <link rel="canonical" href={origin + path} />}
+{target && (
+  <>
+    <script is:inline define:vars={{ target, base }}>
+      if (location.hostname !== 'localhost') {
+        if (navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister()));
+        location.replace(target + location.pathname.slice(base.length) + location.search + location.hash);
+      }
+    </script>
+    <noscript><meta http-equiv="refresh" content={`0; url=${target + path}`} /></noscript>
+  </>
+)}

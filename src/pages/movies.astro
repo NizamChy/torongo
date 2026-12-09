@@ -1,12 +1,14 @@
 ---
 import Movies from '../components/Movies';
 import '../styles/global.css';
+import Canonical from '../components/Canonical.astro';
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 ---
 <!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <Canonical />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Movies and series | Torongo</title>
     <meta name="description" content="Find out what to watch: trending and classic movies and series from around the world, with trailers and where to stream them in Bangladesh. Plus free classic films you can watch right here." />

@@ -50,7 +50,10 @@ jobs:
         run: npm run movies
         env:
           TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }} # optional: without it only the YouTube full movies are listed
-      - run: npm run build
+      - name: Build for GitHub Pages (its pages send visitors on to the main address)
+        run: npm run build
+        env:
+          REDIRECT_TO: ${{ vars.CANONICAL_ORIGIN || 'https://torongo.pages.dev' }}
       - name: Build the same site for Cloudflare Pages (served from the root, not /torongo)
         run: npx astro build --outDir dist-cf
         env:
