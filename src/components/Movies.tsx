@@ -24,7 +24,9 @@ function Poster({ t, width = 342 }: { t: Title; width?: 185 | 342 | 500 }) {
   return <img src={src} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onError={() => setBroken(true)} />;
 }
 
+const NEW_MS = 14 * 864e5;
 function Card({ t, onOpen }: { t: Title; onOpen: (t: Title) => void }) {
+  const isNew = t.kind === 3 && !!t.published && Date.now() - t.published <= NEW_MS;
   return (
     <button class={`card${t.kind === 3 ? ' wide' : ''}`} onClick={() => onOpen(t)}>
       <span class="poster"><Poster t={t} /></span>
@@ -33,6 +35,7 @@ function Card({ t, onOpen }: { t: Title; onOpen: (t: Title) => void }) {
         {t.kind === 3 && <span>{t.image}</span>}
         {t.year > 0 && <span>{t.year}</span>}
         {t.rating > 0 && <span class="rate" title="TMDB rating out of 10">★ {(t.rating / 10).toFixed(1)}</span>}
+        {isNew && <span class="tag new-tag">New</span>}
         {t.kind === 3 && <span class="tag free-tag">Free</span>}
       </span>
     </button>

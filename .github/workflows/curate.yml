@@ -1,0 +1,49 @@
+name: Refresh YouTube movies
+
+# Twice a month GitHub looks at the official YouTube channels in scripts/youtube-movies.json, adds their new
+# full movies and dramas to scripts/youtube-videos.json, commits it to main and redeploys the site.
+# Needs the repository secret YT_API_KEY (a YouTube Data API v3 key).
+
+on:
+  schedule:
+    - cron: '0 2 1,15 * *' # the 1st and 15th, 08:00 Bangladesh time
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: curate
+  cancel-in-progress: false
+
+jobs:
+  curate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Read the channels' newest uploads
+        run: |
+          if [ -z "$YT_API_KEY" ]; then echo "::error::The YT_API_KEY secret is not set"; exit 1; fi
+          node scripts/curate-youtube.mjs
+        env:
+          YT_API_KEY: ${{ secrets.YT_API_KEY }}
+      - name: Commit and redeploy
+        run: |
+          if git diff --quiet -- scripts/youtube-videos.json; then
+            echo "No new videos."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add scripts/youtube-videos.json
+          git commit -m "Movies: refresh the YouTube full movies"
+          git push
+          # A push made with the workflow token doesn't start other workflows, so start the deploy here.
+          gh workflow run deploy.yml --ref "${GITHUB_REF_NAME}"
+        env:
+          GH_TOKEN: ${{ github.token }}

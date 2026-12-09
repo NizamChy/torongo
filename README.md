@@ -44,7 +44,7 @@ GitHub Actions re-checks every stream daily and redeploys to GitHub Pages.
 `/movies/` is a discovery page, not a player. Nothing is hosted or pirated:
 
 - **Catalogue** (trending, popular, classics, genres, Bangla / Hindi / Korean rows, trailers, where to stream in Bangladesh, India, the US and the UK) comes from [TMDB](https://www.themoviedb.org) and JustWatch, fetched at build time into small static files. The token never reaches the browser.
-- **Full movies and dramas on YouTube** come from official channels (Laser Vision, RTV, Rajshri, Shemaroo, Goldmines and others) listed in `scripts/youtube-movies.json`. `npm run curate:youtube` reads their video lists into `scripts/youtube-videos.json` (run it now and then and commit the result); the daily build keeps only the videos YouTube still lets other sites embed.
+- **Full movies and dramas on YouTube** come from official channels (Laser Vision, RTV, Rajshri, Shemaroo, Goldmines and others) listed in `scripts/youtube-movies.json`. On the 1st and 15th of every month a GitHub Action (`.github/workflows/curate.yml`) reads their newest uploads through the YouTube Data API into `scripts/youtube-videos.json`, commits it and redeploys, so new films lead each row and appear in a **New on YouTube** row for 14 days. It needs the repository secret `YT_API_KEY`; locally, `YT_API_KEY=... npm run curate:youtube` does the same. The daily build keeps only the videos YouTube still lets other sites embed.
 - **Browse by genre and year**, a **My list** saved in the browser, and where-to-watch for India, Bangladesh, the US and the UK (TMDB has no streaming data for Bangladesh, so India is the default).
 - If TMDB is down on build day, the site keeps the last complete data instead of going empty.
 

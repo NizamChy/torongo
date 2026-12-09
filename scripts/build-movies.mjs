@@ -26,6 +26,7 @@ const SHARDS = 16;
 const REGIONS = ['BD', 'IN', 'US', 'GB'];
 const DETAIL_TTL_DAYS = 6;
 const CONCURRENCY = 12;
+const NEW_DAYS = 14; // how long a video counts as new
 
 // ---------- token ----------
 async function readToken() {
@@ -117,8 +118,11 @@ function cleanTitle(t) {
 async function youtubeRows() {
   const ok = await pool(ytVideos, 8, (v) => embeddable(v.id));
   const rowsOut = [];
+  const fresh = []; // everything published in the last NEW_DAYS, for the "New on YouTube" row
+  const newest = (a, b) => String(b.published ?? '').localeCompare(String(a.published ?? ''));
   for (const [id, def] of Object.entries(ytCfg.rows)) {
-    const picked = ytVideos.filter((v, i) => ok[i] && v.row === id);
+    // Newest first: what a channel uploaded last leads its row.
+    const picked = ytVideos.filter((v, i) => ok[i] && v.row === id).sort(newest);
     const clean = picked.map((v) => cleanTitle(v.title));
     const list = picked.map((v, i) => {
       // Serials share one title across many videos: keep the part after the bar to tell them apart.
@@ -126,9 +130,18 @@ async function youtubeRows() {
       const title = dup ? v.title.replace(/&amp;/g, '&').split('|').slice(0, 3).join(' · ').slice(0, 90) : clean[i];
       // No rating for these: the rating slot holds the publish day (days since 1970) instead.
       const day = v.published ? Math.floor(Date.parse(v.published) / 864e5) : 0;
-      return addItem([v.id, 3, title, v.published ? Number(v.published.slice(0, 4)) : 0, v.channel, day, [], v.lang]);
+      const index = addItem([v.id, 3, title, v.published ? Number(v.published.slice(0, 4)) : 0, v.channel, day, [], v.lang]);
+      if (day && Date.now() - day * 864e5 <= NEW_DAYS * 864e5) fresh.push({ index, v });
+      return index;
     });
     if (list.length) rowsOut.push({ id, title: def.title, subtitle: def.subtitle, kind: 3, items: list });
+  }
+  if (fresh.length) {
+    fresh.sort((a, b) => newest(a.v, b.v));
+    rowsOut.unshift({
+      id: 'yt-new', title: 'New on YouTube', subtitle: `Uploaded in the last ${NEW_DAYS} days, free from the official channels`,
+      kind: 3, items: fresh.slice(0, 30).map((f) => f.index),
+    });
   }
   await mkdir(new URL('./', EMBED_FILE), { recursive: true });
   await writeFile(EMBED_FILE, JSON.stringify(embedCache));

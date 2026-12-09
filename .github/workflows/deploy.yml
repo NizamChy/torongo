@@ -49,7 +49,7 @@ jobs:
       - name: Build movie and series data
         run: npm run movies
         env:
-          TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }} # optional: without it only the free films are listed
+          TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }} # optional: without it only the YouTube full movies are listed
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
