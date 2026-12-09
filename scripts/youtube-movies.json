@@ -3,6 +3,7 @@
   "rows": {
     "yt-bn": { "title": "Bangla movies and natok on YouTube", "subtitle": "Full films and drama serials from official Bangladeshi channels" },
     "yt-hi": { "title": "Hindi full movies on YouTube", "subtitle": "Free, from the studios' own channels" },
+    "yt-ott": { "title": "Bangla OTT: free on YouTube", "subtitle": "Full web films, series and episodes that Binge and hoichoi put on their own channels" },
     "yt-en": { "title": "English full movies on YouTube", "subtitle": "Free, with ads, from the distributors' own channels" }
   },
   "channels": [
@@ -13,6 +14,8 @@
     { "handle": "GoldminesBollywood", "name": "Goldmines", "row": "yt-hi", "lang": "hi", "minMinutes": 70 },
     { "handle": "UltraBollywood", "name": "Ultra Bollywood", "row": "yt-hi", "lang": "hi", "minMinutes": 70 },
     { "handle": "NHStudioz", "name": "NH Studioz", "row": "yt-hi", "lang": "hi", "minMinutes": 70 },
+    { "handle": "bingebangladesh", "name": "Binge", "row": "yt-ott", "lang": "bn", "minMinutes": 20 },
+    { "handle": "hoichoi", "name": "hoichoi", "row": "yt-ott", "lang": "bn", "minMinutes": 20 },
     { "handle": "Popcornflix", "name": "Popcornflix", "row": "yt-en", "lang": "en", "minMinutes": 70 }
   ]
 }

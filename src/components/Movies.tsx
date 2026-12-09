@@ -144,6 +144,16 @@ function DetailDialog({ base, title: t, region, saved, onRegion, onSave, onClose
 }
 
 // ---------- page ----------
+/** Services we only link to: their streams are protected, so they play on their own sites. */
+const OTT = [
+  { name: 'Chorki', url: 'https://chorki.com' },
+  { name: 'hoichoi', url: 'https://www.hoichoi.tv' },
+  { name: 'Bongo', url: 'https://bongobd.com' },
+  { name: 'Binge', url: 'https://binge.buzz' },
+  { name: 'Toffee', url: 'https://toffeelive.com' },
+  { name: 'Bioscope', url: 'https://www.bioscopeplus.com' },
+];
+
 export default function Movies({ base }: { base: string }) {
   const [home, setHome] = useState<Home | null>(null);
   const [failed, setFailed] = useState(false);
@@ -299,6 +309,15 @@ export default function Movies({ base }: { base: string }) {
                 </div>
               </section>
             ))}
+
+            {filter === 'all' && (
+              <section class="row" aria-labelledby="h-ott">
+                <div class="row-head"><h2 id="h-ott">Bangladeshi OTT apps</h2><p>Their films and series play on their own sites; some titles are free with an account</p></div>
+                <div class="chips">
+                  {OTT.map((o) => <a key={o.name} class="chip" href={o.url} target="_blank" rel="noopener noreferrer" aria-label={`${o.name} (opens in a new tab)`}>{o.name} ↗</a>)}
+                </div>
+              </section>
+            )}
 
             {home.tmdb && filter !== 'free' && (
               <section class="browse" id="browse" aria-labelledby="h-browse">
