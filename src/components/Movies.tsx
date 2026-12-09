@@ -146,7 +146,7 @@ function DetailDialog({ base, title: t, region, saved, onRegion, onSave, onClose
 // ---------- page ----------
 /** Services we only link to: their streams are protected, so they play on their own sites. */
 const OTT = [
-  { name: 'Chorki', url: 'https://chorki.com' },
+  { name: 'Chorki', url: 'https://www.chorki.net' },
   { name: 'hoichoi', url: 'https://www.hoichoi.tv' },
   { name: 'Bongo', url: 'https://bongobd.com' },
   { name: 'Binge', url: 'https://binge.buzz' },
