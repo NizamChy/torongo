@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 
 const FAR = 400; // px from the top before the buttons can appear
 const REVEAL = 36; // px of scrolling back up that brings them in
-const IDLE = 4000; // ms with no scrolling before they leave again
+const IDLE = 7000; // ms with no scrolling before they leave again
 
 interface Item { id: string; label: string; group: string; el: HTMLElement; heading: HTMLElement | null }
 
@@ -82,7 +82,13 @@ export default function JumpDock() {
 
   // When the list opens, put the focus on the section you are in.
   useEffect(() => {
-    if (open) menu.current?.querySelector<HTMLButtonElement>('button[aria-current="true"]')?.focus({ preventScroll: true });
+    if (!open) return;
+    const list = menu.current;
+    const here = list?.querySelector<HTMLButtonElement>('button[aria-current="true"]');
+    if (!list || !here) return;
+    here.focus({ preventScroll: true });
+    // Bring the section you are in to the middle of the list.
+    list.scrollTop += here.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientHeight / 2 + here.offsetHeight / 2;
   }, [open]);
 
   const toggle = () => {
