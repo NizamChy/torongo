@@ -206,6 +206,18 @@ export default function Movies({ base }: { base: string }) {
   useEffect(() => setShown(PAGE), [q, filter]);
 
   const rows = useMemo(() => home?.rows.filter((r) => matches(filter, r.kind)) ?? [], [home, filter]);
+  // Order: Bangla OTT on YouTube, then the OTT app links, then everything else.
+  const lead = rows.filter((r) => r.id === 'yt-ott');
+  const rest = rows.filter((r) => r.id !== 'yt-ott');
+  const renderRow = (r: (typeof rows)[number]) => (
+        <section class="row" key={r.id} id={`row-${r.id}`} aria-labelledby={`h-${r.id}`}
+          data-jump-group={r.kind === 3 ? 'Free on YouTube' : r.kind === 1 ? 'Series' : 'Movies'}>
+          <div class="row-head"><h2 id={`h-${r.id}`}>{r.title}</h2>{r.subtitle && <p>{r.subtitle}</p>}</div>
+          <div class={`rail posters${r.kind === 3 ? ' wides' : ''}`}>
+            {r.items.map((i) => <Card key={titles[i].key} t={titles[i]} onOpen={openTitle} />)}
+          </div>
+        </section>
+  );
   const myList = list.filter((t) => matches(filter, t.kind));
 
   // Browse everything: genre, decade and order, over the TMDB catalogue.
@@ -294,6 +306,7 @@ export default function Movies({ base }: { base: string }) {
             {!home.tmdb && (
               <p class="notice-line">The full movie and series catalogue isn't switched on yet. Until then, here are the free full movies.</p>
             )}
+            {lead.map(renderRow)}
             {filter === 'all' && (
               <section class="row" aria-labelledby="h-ott" data-jump-group="Apps">
                 <div class="row-head"><h2 id="h-ott">Bangladeshi OTT apps</h2><p>Their films and series play on their own sites; some titles are free with an account</p></div>
@@ -310,15 +323,7 @@ export default function Movies({ base }: { base: string }) {
               </section>
             )}
             {rows.length === 0 && <p class="empty">Nothing in this filter yet.</p>}
-            {rows.map((r) => (
-              <section class="row" key={r.id} id={`row-${r.id}`} aria-labelledby={`h-${r.id}`}
-                data-jump-group={r.kind === 3 ? 'Free on YouTube' : r.kind === 1 ? 'Series' : 'Movies'}>
-                <div class="row-head"><h2 id={`h-${r.id}`}>{r.title}</h2>{r.subtitle && <p>{r.subtitle}</p>}</div>
-                <div class={`rail posters${r.kind === 3 ? ' wides' : ''}`}>
-                  {r.items.map((i) => <Card key={titles[i].key} t={titles[i]} onOpen={openTitle} />)}
-                </div>
-              </section>
-            ))}
+            {rest.map(renderRow)}
 
             {home.tmdb && filter !== 'free' && (
               <section class="browse" id="browse" aria-labelledby="h-browse" data-jump-group="More">
