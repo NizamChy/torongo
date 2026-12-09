@@ -354,3 +354,16 @@ section[aria-labelledby] { scroll-margin-top: 12px; }
   .dock-menu { animation: none; }
   .dock-btn, .dock-tip { transition: none; }
 }
+
+
+/* Jump to menu at the top of a page (list styles come from .dock-menu) */
+.jump-menu { position: relative; display: inline-block; max-width: 100%; }
+.movies-intro .jump-menu { margin: 10px 0 0; }
+.jump-trigger {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 14px; min-width: 200px; padding: 9px 14px;
+  border-radius: 10px; border: 1px solid var(--line); background: var(--raise); color: var(--paper); font: inherit; cursor: pointer;
+}
+.jump-trigger:hover, .jump-trigger[aria-expanded="true"] { border-color: var(--signal); }
+.jump-trigger svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.jump-pop { top: calc(100% + 8px); bottom: auto; z-index: 60; }
+.jump-pop.is-up { top: auto; bottom: calc(100% + 8px); }

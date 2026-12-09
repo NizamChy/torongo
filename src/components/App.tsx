@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'preact/hooks';
 import JumpDock from './JumpDock';
+import JumpSelect from './JumpSelect';
 import {
   decode, isYouTube, nowNext, pad, refresh, shardOf, store,
   type Channel, type GuideShard, type Lineup, type Meta, type Programme, type Tuple, type WorldMap,
@@ -487,6 +488,7 @@ export default function App({ base }: { base: string }) {
                   {isFav ? '★ Saved' : '☆ Save'}
                 </button>
                 {canPip && <button class="btn ghost" onClick={togglePip} aria-pressed={pipOn} disabled={state !== 'playing' || !!yt}>Pop out</button>}
+                <JumpSelect />
                 <span class="hint">↑ ↓ zap · type a number to jump · M mute · F full screen · P pop out</span>
               </div>
             </>

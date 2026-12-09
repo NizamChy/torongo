@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import JumpDock from './JumpDock';
+import JumpSelect from './JumpSelect';
 import {
   KIND_LABEL, REGIONS, decode, fold, loadDetail, poster, runtimeText, store, youtubeEmbed, youtubePage,
   type Detail, type Home, type Kind, type Title,
@@ -261,6 +262,7 @@ export default function Movies({ base }: { base: string }) {
           <h1>Movies &amp; series</h1>
           <p>Find what to watch, see the trailer, and learn where to stream it. Full movies that studios put on YouTube play free, right here.</p>
           {home?.tmdb && <a class="link" href="#browse">Browse by genre and year ↓</a>}
+          <JumpSelect />
           <div class="chips" role="group" aria-label="Show">
             {FILTERS.map((f) => (
               <button key={f.id} class={`chip${filter === f.id ? ' is-on' : ''}`} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label}</button>
